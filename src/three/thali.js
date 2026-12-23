@@ -509,9 +509,50 @@ export function initThali(canvas, container, { dishes, onSelect }) {
         }
         moundGeo.computeVertexNormals();
       }
+      // base del mucchio dipinta come riso fitto (chicchi chiari, fessure appena più scure, striature di zafferano):
+      // tra i chicchi 3D si vede altro riso, non un fondo marrone (importante sul telefono, dove i chicchi sono meno)
+      const riceBase = texturePair(512, 256, (c, b, w, h) => {
+        c.fillStyle = '#c9b48a';
+        c.fillRect(0, 0, w, h);
+        b.fillStyle = 'rgb(70,70,70)';
+        b.fillRect(0, 0, w, h);
+        for (let k = 0; k < 140; k++) {
+          // chiazze di zafferano / masala, come nella stratificazione del biryani
+          const x = rand(0, w);
+          const y = rand(0, h);
+          const r = rand(10, 34);
+          const g = c.createRadialGradient(x, y, 0, x, y, r);
+          const col = Math.random() < 0.6 ? '236,160,52' : '214,112,40';
+          g.addColorStop(0, `rgba(${col},0.55)`);
+          g.addColorStop(1, `rgba(${col},0)`);
+          c.fillStyle = g;
+          c.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        for (let k = 0; k < 5200; k++) {
+          const x = rand(0, w);
+          const y = rand(0, h);
+          const len = rand(5, 9);
+          const ang = rand(0, Math.PI);
+          const shade = Math.random();
+          c.strokeStyle = shade < 0.12 ? '#efb24c' : shade < 0.2 ? '#e2c48c' : `rgb(${rand(236, 250) | 0},${rand(228, 242) | 0},${rand(208, 226) | 0})`;
+          b.strokeStyle = 'rgb(230,230,230)';
+          for (const ctx of [c, b]) {
+            ctx.lineWidth = 2.6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x - Math.cos(ang) * len / 2, y - Math.sin(ang) * len / 2);
+            ctx.lineTo(x + Math.cos(ang) * len / 2, y + Math.sin(ang) * len / 2);
+            ctx.stroke();
+          }
+        }
+      });
+      for (const t of [riceBase.map, riceBase.bump]) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(3, 1.5);
+      }
       const mound = new THREE.Mesh(
         moundGeo,
-        new THREE.MeshStandardMaterial({ color: 0x8a6634, roughness: 0.9 }) // dark: the gaps between grains read as depth
+        new THREE.MeshStandardMaterial({ map: riceBase.map, bumpMap: riceBase.bump, bumpScale: 1.2, roughness: 0.75 })
       );
       mound.castShadow = mound.receiveShadow = true;
       group.add(mound);
@@ -534,7 +575,7 @@ export function initThali(canvas, container, { dishes, onSelect }) {
         if (f > 0.3) return r < 0.4 ? 0xf2c060 : 0xf5ecdb;
         return r < 0.08 ? 0xe9b250 : r < 0.15 ? 0xd9c7a0 : 0xf7f1e4;
       };
-      group.add(riceGrains(LOW ? 900 : 2600, sample, riceColor));
+      group.add(riceGrains(LOW ? 1600 : 2600, sample, riceColor));
       // a few grains fallen on the plate
       const spill = () => {
         const a = rand(0, Math.PI * 2);
