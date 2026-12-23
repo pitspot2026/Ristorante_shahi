@@ -799,7 +799,7 @@ textarea {
   display: flex;
   flex-direction: column;
   padding: 0 24px 26px;
-  border-radius: 200px 200px 20px 20px;
+  border-radius: 20px;
   background: linear-gradient(180deg, rgba(60, 34, 18, 0.9), rgba(36, 21, 16, 0.95));
   border: 1px solid var(--line);
   transition: transform 0.4s, border-color 0.4s, box-shadow 0.4s;
@@ -813,25 +813,55 @@ textarea {
 }
 
 .spec-arch {
+  position: relative;
   margin: 14px auto 18px;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 200px 200px 12px 12px;
-  border: 1px solid var(--line-2);
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(circle at 50% 70%, rgba(242, 154, 46, 0.35), transparent 60%),
-    var(--pattern-soft) center / 66px,
-    rgba(23, 13, 8, 0.5);
 }
 
 .spec-arch span {
+  position: relative;
+  margin-top: 26%;
   font-family: var(--f-display);
   font-size: 54px;
   font-weight: 700;
   color: var(--gold);
   text-shadow: 0 4px 24px rgba(227, 140, 40, 0.5);
+}
+
+/* ------------------------------------------------------------ arco moghul (svg) */
+.mughal-arch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mughal-arch path {
+  vector-effect: non-scaling-stroke;
+}
+
+.ma-frame,
+.ma-edge {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.2;
+}
+
+.ma-frame-in,
+.ma-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.ma-rose {
+  fill: rgba(227, 178, 60, 0.1);
+  stroke: var(--line-2);
+  stroke-width: 0.8;
 }
 
 .spec-kicker {
@@ -1335,20 +1365,7 @@ textarea {
 .storia-arch {
   position: absolute;
   inset: 6% 10% 0;
-  border-radius: 400px 400px 24px 24px;
-  border: 1px solid var(--line-2);
-  background:
-    radial-gradient(circle at 50% 75%, rgba(242, 154, 46, 0.3), transparent 60%),
-    linear-gradient(180deg, rgba(60, 34, 18, 0.6), rgba(23, 13, 8, 0.2));
   z-index: 0;
-}
-
-.storia-arch::before {
-  content: '';
-  position: absolute;
-  inset: 14px;
-  border-radius: inherit;
-  border: 1px solid var(--line);
 }
 
 .storia-visual canvas {
@@ -1363,13 +1380,6 @@ textarea {
 
 .storia-visual.ready canvas {
   opacity: 1;
-}
-
-.no-webgl .storia-arch {
-  background:
-    radial-gradient(circle at 50% 75%, rgba(242, 154, 46, 0.3), transparent 60%),
-    var(--pattern) center / 66px,
-    rgba(23, 13, 8, 0.6);
 }
 
 .storia-copy p {
@@ -1626,9 +1636,6 @@ textarea {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .spec-card {
-    border-radius: 240px 240px 20px 20px;
-  }
 
   .spec-arch {
     aspect-ratio: 16 / 10;

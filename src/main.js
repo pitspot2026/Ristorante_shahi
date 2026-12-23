@@ -2,6 +2,7 @@ import './style.css';
 import { CATEGORIES, ALLERGENS, ALL_ITEMS, getItem, formatPrice, priceLabel } from './data/menu.js';
 import { INFO } from './data/info.js';
 import { REDUCED, hasWebGL } from './env.js';
+import { mughalArch } from './arch.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -251,7 +252,7 @@ function renderSpecials() {
     const it = getItem(id);
     return `
       <article class="spec-card reveal" style="--d:${k * 90}ms">
-        <div class="spec-arch" aria-hidden="true"><span>${String(k + 1).padStart(2, '0')}</span></div>
+        <div class="spec-arch" aria-hidden="true">${mughalArch(300, 300, { spring: 0.5, apex: 0.1, lobes: 7, pad: 0.1 })}<span>${String(k + 1).padStart(2, '0')}</span></div>
         <p class="spec-kicker">${esc(kicker)}</p>
         <h3>${esc(it.n)}</h3>
         <p class="spec-desc">${esc(it.d)}</p>
@@ -507,6 +508,7 @@ function init3D() {
 /* ------------------------------------------------------------ avvio */
 
 fillInfo();
+$('.storia-arch').innerHTML = mughalArch(400, 508, { spring: 0.46, apex: 0.09, lobes: 9, pad: 0.085 });
 initMenu();
 renderSpecials();
 initThaliUI();

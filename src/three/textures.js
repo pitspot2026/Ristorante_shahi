@@ -562,3 +562,202 @@ export function aoDecal(radius, opacity = 0.6) {
   m.renderOrder = 1;
   return m;
 }
+
+/* ------------------------------------------------------------ handi (pentola di rame) */
+
+/**
+ * Copper body of a lathe: hand-hammered facets, spinning rings, warm patina,
+ * a little soot towards the base. ys[i] = height of the i-th profile point (v = i / (n-1)).
+ * Returns { map, bump, rough }.
+ */
+export function copperMaps(ys, { soot = 0.22 } = {}) {
+  const W = 1024;
+  const H = 512;
+  const n = ys.length - 1;
+  const rowY = (row) => ys[Math.round((1 - row / H) * n)]; // canvas top = rim
+  const mk = () => canvas(W, H);
+  const [cc, bc, rc] = [mk(), mk(), mk()];
+  const c = cc.getContext('2d');
+  const b = bc.getContext('2d');
+  const r = rc.getContext('2d');
+  // base copper, with slow tonal variation around the pot
+  const base = c.createLinearGradient(0, 0, W, 0);
+  ['#c4693c', '#d27a4a', '#b9603a', '#cf7445', '#c06540', '#c4693c'].forEach((col, k, a) => base.addColorStop(k / (a.length - 1), col));
+  c.fillStyle = base;
+  c.fillRect(0, 0, W, H);
+  b.fillStyle = gray(128);
+  b.fillRect(0, 0, W, H);
+  r.fillStyle = gray(80); // roughness ≈ 0.31
+  r.fillRect(0, 0, W, H);
+  // lathe-spun rings: thin horizontal lines in colour, bump and roughness
+  for (let y = 0; y < H; y += rand(1, 3)) {
+    const k = rand(-1, 1);
+    c.fillStyle = k > 0 ? `rgba(255,190,140,${0.05 * k})` : `rgba(80,30,10,${-0.06 * k})`;
+    c.fillRect(0, y, W, 1);
+    b.fillStyle = gray(k > 0 ? 150 : 110, 0.25);
+    b.fillRect(0, y, W, 1);
+  }
+  // hammer marks: overlapping round dents, elongated to compensate the uv aspect
+  const dent = tiled(W, (x, y, rr) => {
+    const g = b.createRadialGradient(x, y, 0, x, y, rr);
+    // soft, shallow facet: deepest off-centre, no hard rim (overlaps make the ridges)
+    g.addColorStop(0, gray(rand(60, 85), 0.75));
+    g.addColorStop(0.55, gray(105, 0.4));
+    g.addColorStop(1, gray(128, 0));
+    b.save();
+    b.translate(x, y);
+    b.rotate(rand(-0.4, 0.4));
+    b.scale(rand(0.5, 0.75), rand(0.85, 1.15));
+    b.translate(-x, -y);
+    b.fillStyle = g;
+    b.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+    b.restore();
+    // each facet catches the light slightly differently
+    blob(c, x, y, rr * 0.8, Math.random() < 0.5 ? 'rgba(255,200,150,0.05)' : 'rgba(110,45,20,0.05)');
+  });
+  for (let k = 0; k < 3400; k++) dent(rand(0, W), rand(0, H), rand(6, 14));
+  // patina: darker, rougher oxidised clouds, denser near the base and in a ring under the shoulder
+  const cloud = tiled(W, (x, y, rr, a) => {
+    blob(c, x, y, rr, `rgba(92,38,18,${a})`);
+    blob(r, x, y, rr, gray(150, a * 1.2));
+  });
+  for (let k = 0; k < 160; k++) {
+    const y = rand(0, H);
+    const low = rowY(y) < 0.45 ? 1.6 : 1;
+    cloud(rand(0, W), y, rand(20, 70), rand(0.05, 0.14) * low);
+  }
+  // bright rubbed spots where hands and cloths polish it
+  const rub = tiled(W, (x, y, rr) => {
+    blob(c, x, y, rr, 'rgba(255,170,120,0.12)');
+    blob(r, x, y, rr, gray(40, 0.5));
+  });
+  for (let k = 0; k < 40; k++) rub(rand(0, W), rand(H * 0.15, H * 0.7), rand(25, 60));
+  // soot and heat tint at the bottom (it is cooked on a flame)
+  for (let y = 0; y < H; y++) {
+    const yy = rowY(y);
+    if (yy < soot) {
+      const t = 1 - yy / soot;
+      c.fillStyle = `rgba(40,16,8,${0.5 * t * t})`;
+      c.fillRect(0, y, W, 1);
+      r.fillStyle = gray(200, 0.6 * t);
+      r.fillRect(0, y, W, 1);
+    } else if (yy < soot + 0.12) {
+      // iridescent heat bloom just above the soot
+      const t = 1 - (yy - soot) / 0.12;
+      c.fillStyle = `rgba(120,60,110,${0.08 * t})`;
+      c.fillRect(0, y, W, 1);
+    }
+  }
+  return {
+    map: wrap(cc),
+    bump: wrap(bc, { srgb: false }),
+    rough: wrap(rc, { srgb: false }),
+  };
+}
+
+/** Tin lining (kalai) of the inside: silvery, smeared, a little stained by the food near the rim. */
+export function tinMaps() {
+  return texturePair(512, 256, (c, b, w, h) => {
+    c.fillStyle = '#c9c3b8';
+    c.fillRect(0, 0, w, h);
+    b.fillStyle = gray(128);
+    b.fillRect(0, 0, w, h);
+    const smear = tiled(w, (x, y, rr, col) => blob(c, x, y, rr, col));
+    for (let k = 0; k < 120; k++) smear(rand(0, w), rand(0, h), rand(10, 40), Math.random() < 0.5 ? 'rgba(255,250,240,0.12)' : 'rgba(90,80,70,0.1)');
+    for (let y = 0; y < h; y += rand(1, 4)) {
+      c.fillStyle = `rgba(255,255,255,${rand(0, 0.06)})`;
+      c.fillRect(0, y, w, 1);
+    }
+    // food stains in the lower part (canvas bottom = rice level)
+    for (let k = 0; k < 90; k++) {
+      const y = h - rand(0, h * 0.45) ** 1;
+      smear(rand(0, w), y, rand(4, 16), `rgba(170,110,40,${rand(0.1, 0.3)})`);
+    }
+  });
+}
+
+/** Brass band with an engraved running vine between two borders. u = around, v = across the band. */
+export function engravedBandMaps(repeatU = 10) {
+  return texturePair(512, 64, (c, b, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#b8862e');
+    g.addColorStop(0.5, '#e0b456');
+    g.addColorStop(1, '#a87628');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    b.fillStyle = gray(150);
+    b.fillRect(0, 0, w, h);
+    const cut = (draw) => {
+      for (const [ctx, style, lw] of [[c, 'rgba(70,40,10,0.75)', 2], [b, gray(40), 2.4]]) {
+        ctx.strokeStyle = style;
+        ctx.fillStyle = style;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        draw(ctx);
+        ctx.stroke();
+      }
+    };
+    // borders
+    cut((x) => { x.moveTo(0, 9); x.lineTo(w, 9); x.moveTo(0, h - 9); x.lineTo(w, h - 9); });
+    // raised beads at the edges
+    b.fillStyle = gray(230);
+    b.fillRect(0, 0, w, 4);
+    b.fillRect(0, h - 4, w, 4);
+    // vine: a sine stem with leaves and dots, 4 periods across the tile
+    const P = w / 4;
+    cut((x) => {
+      for (let px = 0; px <= w; px += 2) {
+        const y = h / 2 + Math.sin((px / P) * Math.PI * 2) * 11;
+        px ? x.lineTo(px, y) : x.moveTo(px, y);
+      }
+    });
+    for (let k = 0; k < 8; k++) {
+      const px = (k + 0.25) * (P / 2);
+      const up = k % 2 === 0;
+      const y = h / 2 + (up ? -11 : 11);
+      cut((x) => {
+        x.moveTo(px, y);
+        x.quadraticCurveTo(px + 10, y + (up ? 12 : -12), px + 20, y + (up ? 4 : -4));
+        x.quadraticCurveTo(px + 9, y + (up ? 2 : -2), px, y);
+      });
+      for (const [ctx, style] of [[c, 'rgba(70,40,10,0.7)'], [b, gray(50)]]) {
+        ctx.fillStyle = style;
+        ctx.beginPath();
+        ctx.arc(px + P / 4, h / 2 + (up ? 13 : -13), 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }, { repeat: [repeatU, 1] });
+}
+
+/** Tightly packed basmati, painted: used under the 3D grains so the gaps read as more rice. */
+export function riceBaseMaps(repeat = [3, 1.5]) {
+  return texturePair(512, 256, (c, b, w, h) => {
+    c.fillStyle = '#c9b48a';
+    c.fillRect(0, 0, w, h);
+    b.fillStyle = 'rgb(70,70,70)';
+    b.fillRect(0, 0, w, h);
+    for (let k = 0; k < 140; k++) {
+      // saffron / masala patches, as in layered biryani
+      const col = Math.random() < 0.6 ? '236,160,52' : '214,112,40';
+      blob(c, rand(0, w), rand(0, h), rand(10, 34), `rgba(${col},0.55)`);
+    }
+    for (let k = 0; k < 5200; k++) {
+      const x = rand(0, w);
+      const y = rand(0, h);
+      const len = rand(5, 9);
+      const ang = rand(0, Math.PI);
+      const shade = Math.random();
+      c.strokeStyle = shade < 0.12 ? '#efb24c' : shade < 0.2 ? '#e2c48c' : `rgb(${rand(236, 250) | 0},${rand(228, 242) | 0},${rand(208, 226) | 0})`;
+      b.strokeStyle = 'rgb(230,230,230)';
+      for (const ctx of [c, b]) {
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x - (Math.cos(ang) * len) / 2, y - (Math.sin(ang) * len) / 2);
+        ctx.lineTo(x + (Math.cos(ang) * len) / 2, y + (Math.sin(ang) * len) / 2);
+        ctx.stroke();
+      }
+    }
+  }, { repeat });
+}
