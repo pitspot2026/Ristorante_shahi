@@ -328,25 +328,43 @@ function initReservation() {
   const form = $('#res-form');
   const date = $('#r-date');
   const pad = (n) => String(n).padStart(2, '0');
-  const d = new Date();
-  date.min = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  date.min = todayISO();
 
-  // orari prenotabili in base al giorno scelto (pranzo solo la domenica)
+  // orari prenotabili nella data scelta (pranzo solo la domenica); per oggi, solo quelli non ancora passati
   const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
   const timeSel = $('#r-time');
-  const fillTimes = (day) => {
-    const ranges = day == null ? [['18:00', '22:30']] : INFO.bookingSlots[day] || [];
-    const prev = timeSel.value;
+  const timesFor = (v) => {
+    const ranges = v ? INFO.bookingSlots[new Date(`${v}T12:00`).getDay()] || [] : [['18:00', '22:30']];
+    const now = new Date();
+    const from = v === todayISO() ? now.getHours() * 60 + now.getMinutes() : -1;
     const times = [];
     for (const [a, b] of ranges)
-      for (let m = toMin(a); m <= toMin(b); m += 30) times.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
+      for (let m = toMin(a); m <= toMin(b); m += 30)
+        if (m > from) times.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
+    return times;
+  };
+  const fillTimes = (v) => {
+    const prev = timeSel.value;
+    const times = v && v < todayISO() ? [] : timesFor(v);
     timeSel.innerHTML = times.map((t) => `<option>${t}</option>`).join('');
     timeSel.disabled = !times.length;
     timeSel.value = times.includes(prev) ? prev : times.includes('20:00') ? '20:00' : times[0] || '';
   };
-  fillTimes(null);
+  fillTimes('');
   const isClosed = (v) => v && INFO.closedDays.includes(new Date(`${v}T12:00`).getDay());
   const CLOSED_MSG = 'Il martedì siamo chiusi: scegli un altro giorno.';
+  // motivo per cui la data non è prenotabile ('' = va bene)
+  const dateProblem = (v) => {
+    if (!v) return '';
+    if (v < todayISO()) return 'La data scelta è già passata: scegli un altro giorno.';
+    if (isClosed(v)) return CLOSED_MSG;
+    if (!timesFor(v).length) return 'Non ci sono più orari prenotabili per questa data: scegli un altro giorno.';
+    return '';
+  };
   $('#r-people').innerHTML =
     Array.from({ length: 12 }, (_, k) => `<option value="${k + 1}">${k + 1}</option>`).join('') +
     '<option value="più di 12">Più di 12</option>';
@@ -354,8 +372,8 @@ function initReservation() {
 
   const msg = $('#form-msg');
   date.addEventListener('change', () => {
-    fillTimes(date.value ? new Date(`${date.value}T12:00`).getDay() : null);
-    msg.textContent = isClosed(date.value) ? CLOSED_MSG : '';
+    fillTimes(date.value);
+    msg.textContent = dateProblem(date.value);
     msg.className = 'form-msg warn';
   });
 
@@ -363,8 +381,10 @@ function initReservation() {
     e.preventDefault();
     const f = new FormData(form);
     const name = String(f.get('name') || '').trim();
-    if (isClosed(f.get('date'))) {
-      msg.textContent = CLOSED_MSG;
+    const problem = dateProblem(f.get('date'));
+    if (problem) {
+      fillTimes(f.get('date'));
+      msg.textContent = problem;
       msg.className = 'form-msg error';
       date.focus();
       return;
@@ -373,6 +393,14 @@ function initReservation() {
       msg.textContent = 'Inserisci almeno nome e data.';
       msg.className = 'form-msg error';
       (!name ? $('#r-name') : date).focus();
+      return;
+    }
+    // l'orario può essere passato mentre la pagina era aperta
+    if (!timesFor(f.get('date')).includes(f.get('time'))) {
+      fillTimes(f.get('date'));
+      msg.textContent = 'L’orario scelto non è più disponibile: controlla il nuovo orario e invia di nuovo.';
+      msg.className = 'form-msg error';
+      timeSel.focus();
       return;
     }
     const when = new Date(`${f.get('date')}T12:00`).toLocaleDateString('it-IT', {
