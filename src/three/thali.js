@@ -798,6 +798,7 @@ export function initThali(canvas, container, { dishes, onSelect }) {
   const loop = createLoop({ container, renderer, scene, camera, update, onResize });
 
   return {
+    ready: loop.ready,
     select(id) {
       setSelected(id);
     },

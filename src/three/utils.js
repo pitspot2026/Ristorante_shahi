@@ -132,8 +132,41 @@ export function createLoop({ container, renderer, scene, camera, update, onResiz
     if (visible && (!REDUCED || busy)) raf = requestAnimationFrame(frame);
   };
 
+  // shader compilati in parallelo (KHR_parallel_shader_compile) prima del primo frame:
+  // la pagina non si blocca mentre la scheda grafica prepara i materiali
+  // Senza l'estensione: un primo disegno subito, che compila tutto in un colpo
+  // (le scene successive arrivano qui nei momenti liberi, non mentre si scorre).
+  let compiled = false;
+  const parallel = renderer.extensions.has('KHR_parallel_shader_compile') && renderer.compileAsync;
+  const draw = () => (render ? render() : renderer.render(scene, camera));
+  // dopo la compilazione parallela, un disegno fuori vista prepara il resto (ombre, trasparenze, post-processing)
+  const warm = parallel
+    ? Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]).then(draw)
+    : Promise.resolve().then(draw);
+  // carica in anticipo le texture sulla scheda grafica (altrimenti avviene al primo frame visibile)
+  const upload = () => {
+    const seen = new Set();
+    scene.traverse((o) => {
+      for (const m of [].concat(o.material || [])) {
+        for (const v of Object.values(m)) {
+          if (v?.isTexture && !seen.has(v)) {
+            seen.add(v);
+            renderer.initTexture(v);
+          }
+        }
+      }
+    });
+  };
+  const ready = warm
+    .then(upload)
+    .catch(() => {})
+    .then(() => {
+      compiled = true;
+      kick();
+    });
+
   const kick = () => {
-    if (!raf && visible) {
+    if (!raf && visible && compiled) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -160,5 +193,5 @@ export function createLoop({ container, renderer, scene, camera, update, onResiz
   ).observe(container);
   resize();
 
-  return { kick };
+  return { kick, ready };
 }

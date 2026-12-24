@@ -476,33 +476,49 @@ function lazy(el, load) {
 function init3D() {
   if (!WEBGL) return;
 
-  import('./three/hero.js')
+  // Le scene 3D si preparano una alla volta (texture + shader), così il lavoro non si accumula:
+  // prima il tandoor; poi, nei momenti liberi o quando ci si avvicina, il thali e la pentola.
+  let queue = import('./three/hero.js')
     .then(async ({ initHero }) => {
       const sticky = $('.hero-sticky');
       heroApi = await initHero($('#hero-canvas'), sticky);
       heroApi.setProgress(heroP);
+      await heroApi.ready;
       requestAnimationFrame(() => sticky.classList.add('ready'));
     })
     .catch(failGL);
+  const noGL = () => document.documentElement.classList.contains('no-webgl');
+  const enqueue = (job) => (queue = queue.then(() => (noGL() ? null : job())).catch(failGL));
+  const once = (fn) => {
+    let done = false;
+    return () => {
+      if (!done) {
+        done = true;
+        enqueue(fn);
+      }
+    };
+  };
+  const idle = (fn) =>
+    window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 5000 }) : setTimeout(fn, 1500);
 
-  lazy($('#thali-stage'), () =>
-    import('./three/thali.js')
-      .then(({ initThali }) => {
-        const stage = $('#thali-stage');
-        thaliApi = initThali($('#thali-canvas'), $('#thali-view'), { dishes: THALI, onSelect: showThaliCard });
-        stage.classList.add('ready');
-      })
-      .catch(failGL)
+  const startThali = once(() =>
+    import('./three/thali.js').then(({ initThali }) => {
+      thaliApi = initThali($('#thali-canvas'), $('#thali-view'), { dishes: THALI, onSelect: showThaliCard });
+      return thaliApi.ready.then(() => {
+        $('#thali-stage').classList.add('ready');
+        idle(startHandi); // poi la pentola
+      });
+    })
   );
-
-  lazy($('#handi-stage'), () =>
-    import('./three/handi.js')
-      .then(({ initHandi }) => {
-        initHandi($('#handi-canvas'), $('#handi-stage'));
-        $('#handi-stage').classList.add('ready');
-      })
-      .catch(failGL)
+  const startHandi = once(() =>
+    import('./three/handi.js').then(({ initHandi }) =>
+      initHandi($('#handi-canvas'), $('#handi-stage')).ready.then(() => $('#handi-stage').classList.add('ready'))
+    )
   );
+  lazy($('#thali-stage'), startThali);
+  lazy($('#handi-stage'), startHandi);
+  // a pagina ferma, prepara in anticipo le scene successive
+  queue.then(() => idle(startThali));
 }
 
 /* ------------------------------------------------------------ avvio */

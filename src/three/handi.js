@@ -271,5 +271,5 @@ export function initHandi(canvas, container) {
     camera.lookAt(0, 1.0, 0);
   }
 
-  createLoop({ container, renderer, scene, camera, update, onResize });
+  return createLoop({ container, renderer, scene, camera, update, onResize });
 }

@@ -552,6 +552,7 @@ export async function initHero(canvas, container) {
   });
 
   return {
+    ready: loop.ready,
     setProgress(v) {
       pTarget = v;
       loop.kick();
