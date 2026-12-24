@@ -22,4 +22,5 @@ npm run build    # crea la cartella dist/ da pubblicare (Netlify, Vercel, GitHub
 | Scene 3D | `src/three/hero.js`, `thali.js`, `handi.js` |
 
 ⚠️ Allergeni e piccantezza sono dedotti dagli ingredienti: vanno verificati con la cucina.
-I dati in `info.js` sono segnaposto.
+
+Documentazione completa: [`docs/documentazione.md`](docs/documentazione.md) · Ordini d'asporto online: [`docs/ordini-asporto.md`](docs/ordini-asporto.md)
