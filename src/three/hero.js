@@ -13,7 +13,7 @@ import { wobblyLathe, naanGeometry, lumpGeometry, seekhGeometry } from './shapes
 const HEARTH = 0.57; // height of the cooking floor
 const MOUTH_W = 0.58; // half width of the mouth
 const MOUTH_LEG = 0.22; // straight part below the arch
-const CHIMNEY = new THREE.Vector3(0, HEARTH + 2.1, 0.98); // where smoke and sparks come out
+const CHIMNEY = new THREE.Vector3(0, HEARTH + 2.1, 0); // where smoke and sparks come out
 
 /* ------------------------------------------------------------ forno */
 
@@ -443,24 +443,23 @@ export async function initHero(canvas, container) {
     oven.add(m);
   }
 
-  // canna fumaria in rame sopra la bocca
+  // canna fumaria in rame al centro della cupola
   const flueMat = new THREE.MeshStandardMaterial({ color: 0xb0623a, metalness: 1, roughness: 0.38, bumpMap: hammeredBump([4, 6]), bumpScale: 0.5 });
   const flue = new THREE.Mesh(new THREE.LatheGeometry([
-    [0.25, 0.72], [0.25, 1.0], [0.17, 1.2], [0.16, 2.0], [0.185, 2.0], [0.185, 2.06], [0.15, 2.06], [0.14, 1.9],
+    [0.3, 1.26], [0.3, 1.33], [0.2, 1.4], [0.165, 1.5], [0.16, 2.0], [0.185, 2.0], [0.185, 2.06], [0.15, 2.06], [0.14, 1.9],
   ].map(([x, y]) => new THREE.Vector2(x, y)), 40), flueMat);
   flue.material.side = THREE.DoubleSide;
-  flue.position.z = 0.98;
   flue.castShadow = true;
   oven.add(flue);
   const cowl = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.16, 40), flueMat);
-  cowl.position.set(0, 2.27, 0.98);
+  cowl.position.y = 2.27;
   cowl.castShadow = true;
   oven.add(cowl);
   const stay = new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6);
   for (let k = 0; k < 4; k++) {
     const m = new THREE.Mesh(stay, flueMat);
     const a = (k / 4) * Math.PI * 2 + 0.6;
-    m.position.set(Math.cos(a) * 0.168, 2.12, 0.98 + Math.sin(a) * 0.168);
+    m.position.set(Math.cos(a) * 0.168, 2.12, Math.sin(a) * 0.168);
     oven.add(m);
   }
 

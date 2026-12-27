@@ -613,11 +613,6 @@ textarea {
   transition: all 0.25s;
 }
 
-.thali-chips button span {
-  font-size: 13px;
-  color: var(--gold);
-}
-
 .thali-chips button:hover {
   border-color: var(--gold);
 }
@@ -626,10 +621,6 @@ textarea {
   background: var(--gold);
   border-color: var(--gold);
   color: #2a1608;
-}
-
-.thali-chips button[aria-pressed='true'] span {
-  color: #5a3a10;
 }
 
 .thali-stage {

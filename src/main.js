@@ -303,7 +303,7 @@ function showThaliCard(id) {
 function initThaliUI() {
   $('#thali-chips').innerHTML = THALI.map(({ id }) => {
     const it = getItem(id);
-    return `<li><button type="button" data-id="${id}" aria-pressed="false">${esc(it.n)}<span>${formatPrice(it.p)}</span></button></li>`;
+    return `<li><button type="button" data-id="${id}" aria-pressed="false">${esc(it.n)}</button></li>`;
   }).join('');
   $('#thali-chips').addEventListener('click', (e) => {
     const b = e.target.closest('button');
