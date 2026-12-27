@@ -380,7 +380,7 @@ const FOODS = {
 export function initThali(canvas, container, { dishes, onSelect }) {
   const renderer = makeRenderer(canvas);
   renderer.shadowMap.enabled = !LOW;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();

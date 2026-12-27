@@ -299,7 +299,7 @@ function createSmoke(scene, count) {
 export async function initHero(canvas, container) {
   const renderer = makeRenderer(canvas);
   renderer.shadowMap.enabled = !LOW;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMappingExposure = LOW ? 1.5 : 1.1; // without bloom the scene looks darker
 
   const scene = new THREE.Scene();
