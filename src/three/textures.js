@@ -73,131 +73,106 @@ function crack(ctxs, x, y, len, dir = Math.PI / 2) {
   }
 }
 
-/* ------------------------------------------------------------ tandoor */
+/* ------------------------------------------------------------ forno da pizza */
 
-/** Outside of the clay tandoor. v = height / H (canvas top = mouth). */
-export function clayMaps(H, band = [1.0, 1.3]) {
-  return texturePair(1024, 512, (c, b, w, h) => {
-    c.fillStyle = '#ad6238';
+/**
+ * Mosaic of the dome. u = around, v = angle from the base (bottom) to the apex (top):
+ * every row has fewer tiles than the one below, so they stay roughly square.
+ */
+export function domeMaps() {
+  return texturePair(2048, 1024, (c, b, w, h) => {
+    c.fillStyle = '#4a3428';
     c.fillRect(0, 0, w, h);
-    b.fillStyle = gray(128);
+    b.fillStyle = gray(50);
     b.fillRect(0, 0, w, h);
-
-    // large tonal patches
-    for (let n = 0; n < 60; n++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const r = rand(30, 120);
-      const fx = tiled(w, (px) => blob(c, px, y, r, Math.random() > 0.5 ? 'rgba(214,140,92,0.22)' : 'rgba(92,40,16,0.2)'));
-      fx(x);
+    const rows = 24;
+    const rh = h / rows;
+    const clay = [[168, 74, 40], [184, 88, 48], [150, 60, 34], [196, 104, 58], [138, 54, 34]];
+    const gold = [[222, 170, 66], [206, 150, 48], [236, 190, 96]];
+    const cream = [[236, 218, 180], [226, 204, 164]];
+    for (let r = 0; r < rows; r++) {
+      const cos = Math.cos(((r + 0.5) / rows) * (Math.PI / 2));
+      const n = Math.max(8, Math.round((88 * cos) / 8) * 8); // multiples of 8 keep the pattern closed
+      const tw = w / n;
+      const y = h - (r + 1) * rh;
+      for (let k = 0; k < n; k++) {
+        let set = clay;
+        if (r === 5 || r === 11) set = gold;
+        else if (r > 5 && r < 11) {
+          // band of diamonds
+          const d = Math.abs((k % 8) - 3.5) - 0.5 + Math.abs(r - 8);
+          set = d < 1 ? gold : d < 3 ? cream : clay;
+        } else if (r > 17) set = r % 2 ? gold : clay;
+        const [R, G, B] = set[Math.floor(Math.random() * set.length)];
+        const l = rand(0.82, 1.08);
+        const gx = Math.min(tw * 0.09, 5);
+        const x0 = k * tw + gx;
+        const x1 = (k + 1) * tw - gx;
+        const y0 = y + 3;
+        const y1 = y + rh - 3;
+        const j = () => rand(-1.5, 1.5);
+        const q = [[x0 + j(), y0 + j()], [x1 + j(), y0 + j()], [x1 + j(), y1 + j()], [x0 + j(), y1 + j()]];
+        c.fillStyle = `rgb(${(R * l) | 0},${(G * l) | 0},${(B * l) | 0})`;
+        b.fillStyle = gray(Math.floor(rand(185, 225)));
+        for (const ctx of [c, b]) {
+          ctx.beginPath();
+          q.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+          ctx.fill();
+        }
+      }
     }
-    // hand-smoothed horizontal strokes
-    for (let n = 0; n < 900; n++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const len = rand(20, 90);
-      const v = Math.floor(rand(95, 165));
-      b.strokeStyle = gray(v, 0.35);
-      b.lineWidth = rand(1, 4);
-      b.beginPath();
-      b.moveTo(x, y);
-      b.quadraticCurveTo(x + len / 2, y + rand(-3, 3), x + len, y + rand(-2, 2));
-      b.stroke();
-    }
-    // grit
-    for (let n = 0; n < 9000; n++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const s = rand(0.6, 2.2);
-      const light = Math.random() > 0.5;
-      c.fillStyle = light ? `rgba(240,190,150,${rand(0.05, 0.16)})` : `rgba(50,18,6,${rand(0.06, 0.2)})`;
-      c.fillRect(x, y, s, s);
-      b.fillStyle = gray(light ? 190 : 60, 0.5);
-      b.fillRect(x, y, s, s);
-    }
-
-    // painted band (slightly worn)
-    const yA = h * (1 - band[1] / H);
-    const yB = h * (1 - band[0] / H);
-    const ink = 'rgba(244,224,186,0.9)';
-    c.fillStyle = ink;
-    c.fillRect(0, yA, w, 4);
-    c.fillRect(0, yB - 4, w, 4);
-    c.strokeStyle = ink;
-    c.lineWidth = 4;
-    const n = 28;
-    c.beginPath();
-    for (let k = 0; k <= n; k++) c.lineTo((k * w) / n, k % 2 ? yA + 9 : yB - 9);
-    c.stroke();
-    c.fillStyle = 'rgba(214,160,52,0.95)';
-    for (let k = 0; k < n; k++) {
-      c.beginPath();
-      c.arc(((k + 0.5) * w) / n, k % 2 ? yB - 15 : yA + 15, 4.5, 0, Math.PI * 2);
-      c.fill();
-    }
-    b.fillStyle = gray(150, 0.6);
-    b.fillRect(0, yA, w, yB - yA);
-    for (let k = 0; k < 500; k++) {
-      c.fillStyle = `rgba(160,88,50,${rand(0.4, 0.9)})`;
-      c.fillRect(Math.random() * w, rand(yA - 2, yB + 2), rand(1, 4), rand(1, 3));
-    }
-
-    // cracks
-    for (let k = 0; k < 14; k++) {
-      crack([[c, 'rgba(40,14,4,0.7)', 1.4], [b, gray(20), 2]], Math.random() * w, rand(h * 0.15, h * 0.95), Math.floor(rand(6, 22)), rand(0, Math.PI * 2));
-    }
-
-    // soot around the mouth + drips running down
-    const g = c.createLinearGradient(0, 0, 0, h * 0.32);
-    g.addColorStop(0, 'rgba(18,8,4,0.92)');
-    g.addColorStop(0.45, 'rgba(30,12,5,0.55)');
-    g.addColorStop(1, 'rgba(30,12,5,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h * 0.32);
-    for (let k = 0; k < 70; k++) {
-      const x = Math.random() * w;
-      const len = rand(h * 0.12, h * 0.42);
-      const gg = c.createLinearGradient(0, 0, 0, len);
-      gg.addColorStop(0, `rgba(20,8,3,${rand(0.25, 0.55)})`);
-      gg.addColorStop(1, 'rgba(20,8,3,0)');
-      c.fillStyle = gg;
-      c.fillRect(x, 0, rand(3, 16), len);
-    }
-    // ash dust near the base
-    const gb = c.createLinearGradient(0, h, 0, h * 0.85);
-    gb.addColorStop(0, 'rgba(70,52,44,0.6)');
-    gb.addColorStop(1, 'rgba(70,52,44,0)');
-    c.fillStyle = gb;
-    c.fillRect(0, h * 0.85, w, h * 0.15);
+    // smoke and dust: soft darker clouds
+    const cloud = tiled(w, (x, y, r) => blob(c, x, y, r, 'rgba(40,18,8,0.14)'));
+    for (let k = 0; k < 60; k++) cloud(rand(0, w), rand(0, h), rand(40, 140));
   }, { repeat: [1, 1] });
 }
 
-/** Inside wall: sooty clay that glows near the coals. Returns map + emissive. */
-export function innerMaps(H, yHot, yCool) {
-  const pair = texturePair(512, 512, (c, e, w, h) => {
-    c.fillStyle = '#2e1a12';
-    c.fillRect(0, 0, w, h);
-    for (let n = 0; n < 4000; n++) {
-      c.fillStyle = Math.random() > 0.5 ? `rgba(120,70,44,${rand(0.08, 0.25)})` : `rgba(0,0,0,${rand(0.1, 0.35)})`;
-      c.fillRect(Math.random() * w, Math.random() * h, rand(1, 6), rand(1, 4));
+/** Pizza seen from above (planar uv): browned rim, tomato, melted mozzarella. */
+export function pizzaMaps() {
+  return texturePair(512, 512, (c, b, w) => {
+    const C = w / 2;
+    c.fillStyle = '#d29a55';
+    c.fillRect(0, 0, w, w);
+    b.fillStyle = gray(128);
+    b.fillRect(0, 0, w, w);
+    const polar = (r0, r1) => {
+      const a = rand(0, Math.PI * 2);
+      const r = Math.sqrt(rand(r0 * r0, r1 * r1)) * C;
+      return [C + Math.cos(a) * r, C + Math.sin(a) * r];
+    };
+    // charred spots on the rim
+    for (let k = 0; k < 90; k++) blob(c, ...polar(0.84, 1), rand(6, 20), `rgba(130,66,22,${rand(0.3, 0.6)})`);
+    for (let k = 0; k < 40; k++) blob(c, ...polar(0.87, 0.99), rand(3, 11), `rgba(36,16,8,${rand(0.6, 0.95)})`);
+    // tomato
+    c.fillStyle = '#b8321a';
+    c.beginPath();
+    for (let k = 0; k <= 80; k++) {
+      const a = (k / 80) * Math.PI * 2;
+      const r = C * (0.83 + 0.015 * Math.sin(a * 7) + 0.012 * Math.sin(a * 13));
+      c.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r);
     }
-    e.fillStyle = '#000';
-    e.fillRect(0, 0, w, h);
-    const yh = h * (1 - yHot / H);
-    const yc = h * (1 - yCool / H);
-    const g = e.createLinearGradient(0, yh, 0, yc);
-    g.addColorStop(0, 'rgba(255,150,60,1)');
-    g.addColorStop(0.35, 'rgba(200,60,14,0.6)');
-    g.addColorStop(1, 'rgba(80,10,0,0)');
-    e.fillStyle = g;
-    e.fillRect(0, yc, w, h - yc);
-    e.globalCompositeOperation = 'multiply';
-    for (let n = 0; n < 500; n++) {
-      e.fillStyle = gray(Math.floor(rand(60, 255)));
-      e.fillRect(Math.random() * w, rand(yc, h), rand(4, 20), rand(2, 8));
+    c.fill();
+    for (let k = 0; k < 120; k++) blob(c, ...polar(0, 0.8), rand(8, 30), Math.random() > 0.5 ? 'rgba(220,84,30,0.35)' : 'rgba(120,20,8,0.35)');
+    // mozzarella: irregular melted pools, golden in the middle
+    for (let k = 0; k < 46; k++) {
+      const [x, y] = polar(0, 0.72);
+      const r = rand(16, 42);
+      c.fillStyle = 'rgba(246,230,190,0.92)';
+      b.fillStyle = gray(200, 0.8);
+      const s = rand(0, 6);
+      for (const ctx of [c, b]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const rr = r * (0.8 + 0.16 * Math.sin(a * 3 + s) + 0.1 * Math.sin(a * 5 - s));
+          ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        }
+        ctx.fill();
+      }
+      blob(c, x, y, r * 0.6, 'rgba(226,160,70,0.5)');
     }
+    for (let k = 0; k < 40; k++) blob(c, ...polar(0, 0.76), rand(2, 7), 'rgba(140,70,20,0.7)');
   });
-  return { map: pair.map, emissive: pair.bump };
 }
 
 /** Glowing cracks for pieces of charcoal (emissive). */

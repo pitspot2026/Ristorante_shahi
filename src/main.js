@@ -241,7 +241,7 @@ function initMenu() {
 /* ------------------------------------------------------------ specialità */
 
 const SPECIALS = [
-  { id: 'shahi-grill', kicker: 'Dal tandoor', note: 'Piccola · media · grande' },
+  { id: 'shahi-grill', kicker: 'Grill dal forno', note: 'Piccola · media · grande' },
   { id: 'chicken-biriyani', kicker: 'Primi di riso', note: 'Basmati e spezie' },
   { id: 'pizza-shahi', kicker: 'Le pizze', note: 'Con pollo tandoori' },
   { id: 'shahi-starter-mix', kicker: 'Per iniziare', note: 'Da condividere' },
@@ -505,7 +505,7 @@ function init3D() {
   if (!WEBGL) return;
 
   // Le scene 3D si preparano una alla volta (texture + shader), così il lavoro non si accumula:
-  // prima il tandoor; poi, nei momenti liberi o quando ci si avvicina, il thali e la pentola.
+  // prima il forno; poi, nei momenti liberi o quando ci si avvicina, il thali e la pentola.
   let queue = import('./three/hero.js')
     .then(async ({ initHero }) => {
       const sticky = $('.hero-sticky');

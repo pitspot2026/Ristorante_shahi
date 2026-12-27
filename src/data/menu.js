@@ -40,14 +40,14 @@ export const CATEGORIES = [
   {
     id: 'grill',
     name: 'Grill',
-    sub: 'Dal tandoor',
+    sub: 'Dal forno da pizza',
     items: [
       i('Chicken Seek Kebab', 'Carne macinata di pollo speziata e cotta al forno', 10, { spicy: 2 }),
       i('Beef Seek Kebab', 'Carne macinata di manzo speziata e cotta al forno', 12, { spicy: 2 }),
       i('Chicken Tikka', 'Bocconcini di pollo marinati nello yogurt e spezie, cotti al forno', 10, { spicy: 1, a: ['latte'] }),
       i('Beef Tikka', 'Bocconcini di manzo marinati nello yogurt e spezie, cotti al forno', 12, { spicy: 1, a: ['latte'] }),
       // ⚠️ nel PDF la descrizione è copiata dal Beef Seek Kebab: questa è provvisoria
-      i('Chicken Tandoori', 'Pollo marinato nello yogurt e spezie, cotto al forno tandoor', 10, { spicy: 2, a: ['latte'] }),
+      i('Chicken Tandoori', 'Pollo marinato nello yogurt e spezie, cotto nel forno da pizza', 10, { spicy: 2, a: ['latte'] }),
       i('Salmone grigliato con patate', '', 18, { a: ['pesce'] }),
       i('Shahi Grill', 'Mix di seek kebab, chicken tikka, beef tikka, chicken tandoori, patate al forno', 16, {
         spicy: 2, a: ['latte'], sizes: [['Piccola', 16], ['Media', 32], ['Grande', 48]],
@@ -112,7 +112,7 @@ export const CATEGORIES = [
   {
     id: 'pane',
     name: 'Pane',
-    sub: 'Cotto sulle pareti del tandoor',
+    sub: 'Cotto nel forno da pizza',
     items: [
       i('Chapati', 'Pane di farina integrale cotto nel forno', 1.5, { veg: true, a: ['glutine'] }),
       i('Naan', 'Pane di farina bianca tipo "00" cotto nel forno', 1.5, { veg: true, a: ['glutine', 'latte'] }),

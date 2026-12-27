@@ -30,12 +30,12 @@ Una sola pagina, divisa in sezioni:
 
 | Sezione | Contenuto |
 |---|---|
-| **Apertura (hero)** | Tandoor 3D in argilla con fiamme, brace, naan sulle pareti, spiedini, spezie che volano, lota in rame e vassoio di naan. Scorrendo, la telecamera si muove intorno al forno. |
+| **Apertura (hero)** | Forno da pizza 3D con cupola a mosaico, fuoco, pizza e naan in cottura, grill su piastra, spezie che volano, lota in rame e vassoio di naan. Scorrendo, la telecamera arriva davanti alla bocca del forno. |
 | **Striscia informativa** | Quattro punti in breve, tra cui "Asporto: chiama e passa a ritirare". |
 | **Il nostro thali** | Vassoio 3D con 8 piatti (chicken tikka masala, palak paneer, chana daal, chana masala, raita, gulab jamun, chicken biriyani, naan). Si fa ruotare trascinando. Toccando una ciotola si apre la scheda del piatto, con il link "vedi nel menu". |
 | **Le specialità della casa** | Quattro schede con arco moghul: Shahi Grill, Chicken Biriyani, Pizza Shahi, Shahi Starter Mix. |
 | **Il menu** | 75 piatti in 10 categorie, con ricerca per nome o ingrediente, filtri "Vegetariano" e "Poco piccante", esclusione degli allergeni e indicazione della piccantezza. |
-| **Chi siamo** | Testo sul ristorante e pentola di rame 3D con biryani dentro un arco moghul, più numeri chiave (piatti, categorie, tandoor). |
+| **Chi siamo** | Testo sul ristorante e pentola di rame 3D con biryani dentro un arco moghul, più numeri chiave (piatti, categorie, forno). |
 | **Prenota un tavolo** | Modulo che prepara un messaggio WhatsApp precompilato. Gli orari disponibili seguono i giorni di apertura, e il martedì il modulo avvisa che il ristorante è chiuso. Accanto ci sono indirizzo con link a Google Maps, contatti e orari settimanali con il giorno corrente evidenziato. |
 | **Footer** | Link a Facebook (e Instagram, quando sarà disponibile), con anno e luogo. |
 
@@ -106,13 +106,13 @@ shahi/
     │   ├── menu.js            # piatti, prezzi, taglie, allergeni, piccantezza
     │   └── info.js            # indirizzo, contatti, orari, social, fasce prenotabili
     └── three/                 # scene 3D (caricate solo quando servono)
-        ├── hero.js            # tandoor dell'apertura
+        ├── hero.js            # forno da pizza dell'apertura
         ├── thali.js           # vassoio thali interattivo
         ├── handi.js           # pentola di rame della sezione "Chi siamo"
         ├── props.js           # spezie, vapore, chicchi di riso, foglie
         ├── shapes.js          # forme: naan, pezzi irregolari, seekh kebab, torniti
-        ├── textures.js        # texture generate dal codice (argilla, rame, ottone, legno, cibo…)
-        ├── post.js            # bagliore (bloom) del tandoor, solo su computer
+        ├── textures.js        # texture generate dal codice (mosaico, mattoni, pizza, rame, ottone, legno, cibo…)
+        ├── post.js            # bagliore (bloom) del forno, solo su computer
         └── utils.js           # renderer, illuminazione d'ambiente, ciclo di disegno
 ```
 
@@ -183,16 +183,15 @@ La funzione `mughalArch(larghezza, altezza, opzioni)` genera l'arco a sesto acut
 
 Tutte e tre le scene si disegnano **solo quando sono visibili** sullo schermo e si fermano quando escono dalla vista, per risparmiare batteria.
 
-### Tandoor dell'apertura: `hero.js`
+### Forno da pizza dell'apertura: `hero.js`
 
-- **Forno:** forno in argilla con fascia decorata, base in mattoni ottagonale e pavimento in piastrelle.
-- **Dentro il forno:** interno incandescente, brace (instanced mesh), fiamme animate con shader, scintille e fumo.
-- **Naan:** naan attaccati alle pareti interne.
-- **Spiedini:** seekh kebab e chicken tikka su spiedi d'acciaio.
-- **Lota:** in rame martellato.
-- **Vassoio:** vassoio in ottone inciso con tre naan.
+- **Forno:** cupola a mosaico, bocca ad arco in mattoni, canna fumaria in rame, base in mattoni con piano di lavoro.
+- **Dentro il forno:** volta in mattoni illuminata dal fuoco, ceppi, brace, fiamme animate con shader, una pizza e un naan in cottura. Fumo e scintille escono dalla canna fumaria.
+- **Sul piano:** Pizza Shahi sulla pala di legno e piastra con seekh kebab e chicken tikka.
+- **Intorno:** tavolino con vassoio in ottone inciso e tre naan, lota in rame martellato.
 - **Spezie che volano:** peperoncini, anice stellato, cardamomo, cannella, chiodi di garofano, pepe, alloro, coriandolo, curcuma.
 - **Bagliore (bloom):** solo su computer, con un filtro che elimina i pixel non validi ed evita macchie bianche.
+- **Telecamera:** scorrendo passa dalla vista laterale alla bocca del forno.
 
 ### Thali interattivo: `thali.js`
 
@@ -219,7 +218,7 @@ Il collo di bottiglia non è il download ma la **preparazione delle scene 3D**, 
 
 1. **Compilazione in background:** dove il browser supporta l'estensione `KHR_parallel_shader_compile` (Chrome, Edge, Safari moderni), gli shader si compilano in parallelo con `renderer.compileAsync`, senza bloccare la pagina. Segue un disegno "fuori vista" che prepara anche ombre, trasparenze e bloom. Tutto questo è in `createLoop` dentro `src/three/utils.js`.
 2. **Texture caricate in anticipo** sulla scheda grafica, prima che la scena diventi visibile.
-3. **Una scena alla volta:** prima il tandoor. Poi, nei momenti di pausa del browser (`requestIdleCallback`) o quando ci si avvicina, il thali e infine la pentola (`init3D` in `src/main.js`). Ogni scena compare con una dissolvenza solo quando è pronta.
+3. **Una scena alla volta:** prima il forno. Poi, nei momenti di pausa del browser (`requestIdleCallback`) o quando ci si avvicina, il thali e infine la pentola (`init3D` in `src/main.js`). Ogni scena compare con una dissolvenza solo quando è pronta.
 4. **Controllo del supporto 3D istantaneo** (`src/env.js`): niente contesto grafico di prova all'avvio.
 5. **Telefoni e PC poco potenti** (schermo fino a 768 px oppure 4 core o meno): meno oggetti, niente ombre, niente bloom, niente antialiasing, risoluzione ridotta.
 
@@ -256,7 +255,7 @@ Su computer i blocchi durante lo scorrimento sono scesi da 5,5 s a 0,09 s.
 | Partita IVA | Non fornita: nascosta nel footer |
 | Allergeni e piccantezza dei piatti | **Stimati dagli ingredienti**: vanno verificati con la cucina |
 | Descrizioni di Chicken Tandoori e Shahi Paneer | Provvisorie |
-| Testi inventati | "Ricette di famiglia dal Punjab", "oltre 400 gradi", testo di "Chi siamo", "1 tandoor sempre acceso" |
+| Testi inventati | "Ricette di famiglia dal Punjab", testo di "Chi siamo", "Pietra rovente e calore intenso" |
 
 ---
 
@@ -269,6 +268,7 @@ Su computer i blocchi durante lo scorrimento sono scesi da 5,5 s a 0,09 s.
 | 23/12/2026 | Biryani del thali: base chiara dipinta a riso e più chicchi su telefono (prima si vedeva troppo marrone) |
 | 23/12/2026 | Pentola in rame martellato più realistica e archi in stile moghul (sezione "Chi siamo" e schede delle specialità) |
 | 24/12/2026 | Caricamento più leggero: shader compilati in background, texture caricate in anticipo, scene preparate una alla volta |
+| 27/12/2026 | Tandoor sostituito dal forno da pizza (scena 3D, testi e menu): pizze, grill e pane si cuociono lì |
 
 Prima della pubblicazione, il sito è stato rifinito in più passaggi:
 - tandoor, thali, lota martellata, spezie, vassoio e naan più realistici;

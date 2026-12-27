@@ -1,42 +1,132 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   makeRenderer, softDotTexture, createLoop, studioEnv, rand, LOW, REDUCED,
 } from './utils.js';
 import { createSpiceOrbit } from './props.js';
 import {
-  clayMaps, innerMaps, emberCrackTexture, emberBedTexture, brickMaps, floorMaps,
-  hammeredBump, naanMaps, foodMaps, brassPlateMaps,
+  domeMaps, pizzaMaps, emberCrackTexture, emberBedTexture, brickMaps, floorMaps,
+  hammeredBump, naanMaps, foodMaps, brassPlateMaps, woodMaps,
 } from './textures.js';
 import { wobblyLathe, naanGeometry, lumpGeometry, seekhGeometry } from './shapes.js';
 
-const UP = new THREE.Vector3(0, 1, 0);
-const H = 2.6; // tandoor height (for texture mapping)
-const FLOOR = 1.12; // height of the coal bed inside
+const HEARTH = 0.57; // height of the cooking floor
+const MOUTH_W = 0.58; // half width of the mouth
+const MOUTH_LEG = 0.22; // straight part below the arch
+const CHIMNEY = new THREE.Vector3(0, HEARTH + 2.1, 0.98); // where smoke and sparks come out
 
-// exterior → lip → start of the inside
-const OUTER = [
-  [1.0, 0], [1.14, 0.18], [1.24, 0.5], [1.29, 0.9], [1.27, 1.3], [1.18, 1.7], [1.02, 2.05],
-  [0.86, 2.3], [0.78, 2.42], [0.75, 2.5], [0.72, 2.56], [0.66, 2.58], [0.615, 2.54], [0.6, 2.46],
-];
-const INNER = [
-  [0.6, 2.46], [0.64, 2.25], [0.78, 1.9], [0.9, 1.5], [0.93, 1.25], [0.9, FLOOR], [0.001, FLOOR],
-];
+/* ------------------------------------------------------------ forno */
 
-function innerRadius(y) {
-  for (let k = 0; k < INNER.length - 2; k++) {
-    const [r0, y0] = INNER[k];
-    const [r1, y1] = INNER[k + 1];
-    if (y <= y0 && y >= y1) return r0 + ((y - y0) / (y1 - y0)) * (r1 - r0);
-  }
-  return 0.9;
+/** Hemispherical vault with uv.y proportional to the angle, so tile rows keep their height. */
+function domeGeometry(r, h, amp) {
+  const P = 44;
+  const pts = Array.from({ length: P }, (_, k) => {
+    const a = (k / (P - 1)) * (Math.PI / 2);
+    return [Math.max(0.001, Math.cos(a) * r), Math.sin(a) * h];
+  });
+  const g = wobblyLathe(pts, 120, { H: h, amp });
+  const uv = g.attributes.uv;
+  for (let n = 0; n < uv.count; n++) uv.setY(n, (n % P) / (P - 1));
+  return g;
 }
 
-/* ------------------------------------------------------------ helpers */
+/** Removes the triangles behind the brick arch (front = +z). */
+function cutMouth(g) {
+  const pos = g.attributes.position;
+  const src = g.index.array;
+  const out = [];
+  const W = MOUTH_W + 0.1;
+  for (let k = 0; k < src.length; k += 3) {
+    const t = [src[k], src[k + 1], src[k + 2]];
+    const x = t.reduce((s, n) => s + pos.getX(n), 0) / 3;
+    const y = t.reduce((s, n) => s + pos.getY(n), 0) / 3;
+    const z = t.reduce((s, n) => s + pos.getZ(n), 0) / 3;
+    const inside = y < MOUTH_LEG ? Math.abs(x) < W : Math.hypot(x, y - MOUTH_LEG) < W;
+    if (!(z > 0 && inside)) out.push(...t);
+  }
+  g.setIndex(out);
+  return g;
+}
 
-function between(mesh, a, b) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  mesh.position.copy(a).addScaledVector(dir, 0.5);
-  mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+function archGeometry(r0, r1, depth) {
+  const s = new THREE.Shape();
+  s.moveTo(-r1, 0);
+  s.lineTo(-r1, MOUTH_LEG);
+  s.absarc(0, MOUTH_LEG, r1, Math.PI, 0, true);
+  s.lineTo(r1, 0);
+  s.lineTo(r0, 0);
+  s.lineTo(r0, MOUTH_LEG);
+  s.absarc(0, MOUTH_LEG, r0, 0, Math.PI, false);
+  s.lineTo(-r0, 0);
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 32 });
+}
+
+/** One arch brick, centred on the +x axis: instances are rotated around the arch centre. */
+function wedgeGeometry(r0, r1, angle, depth) {
+  const a = angle / 2 - 0.012;
+  const s = new THREE.Shape();
+  s.absarc(0, 0, r1, -a, a, false);
+  s.lineTo(Math.cos(a) * r0, Math.sin(a) * r0);
+  s.absarc(0, 0, r0, a, -a, true);
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 });
+}
+
+let _tandoori;
+/** Chicken marinated in yogurt and spices, charred at the edges. */
+function tandooriMat() {
+  if (_tandoori) return _tandoori;
+  const maps = foodMaps('#c4441c', [
+    { color: 'rgba(40,10,2,A)', count: 140, r: [2, 10], alpha: [0.4, 0.95], bump: -0.6 },
+    { color: 'rgba(240,120,40,A)', count: 60, r: [4, 14], alpha: [0.2, 0.4] },
+  ]);
+  _tandoori = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bump, bumpScale: 2, roughness: 0.5 });
+  return _tandoori;
+}
+
+/** Pizza Shahi: tomato, mozzarella, tandoori chicken, peppers and green chilli. */
+function createPizza(R) {
+  const grp = new THREE.Group();
+  const geo = new THREE.LatheGeometry([
+    [0.001, 0.022], [0.5, 0.022], [0.8, 0.024], [0.85, 0.045], [0.9, 0.075], [0.95, 0.075], [0.99, 0.05], [1, 0.025], [0.97, 0.004], [0.001, 0],
+  ].map(([x, y]) => new THREE.Vector2(x * R, y * (R / 0.4))), 72);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const s = rand(0, 6);
+  for (let n = 0; n < pos.count; n++) {
+    const x = pos.getX(n);
+    const z = pos.getZ(n);
+    uv.setXY(n, x / (2 * R) + 0.5, z / (2 * R) + 0.5);
+    const a = Math.atan2(z, x);
+    const r = Math.hypot(x, z) / R;
+    // hand-stretched outline, uneven rim
+    const d = 1 + r * (0.02 * Math.sin(3 * a + s) + 0.012 * Math.sin(7 * a - s));
+    const puff = r > 0.82 ? 1 + 0.25 * Math.sin(9 * a + s) * Math.sin(4 * a) : 1;
+    pos.setXYZ(n, x * d, pos.getY(n) * puff, z * d);
+  }
+  geo.computeVertexNormals();
+  const maps = pizzaMaps();
+  grp.add(new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+    map: maps.map, bumpMap: maps.bump, bumpScale: 2, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4, side: THREE.DoubleSide,
+  })));
+  const top = 0.024 * (R / 0.4);
+  const place = (m, max, y) => {
+    const r = Math.sqrt(Math.random()) * max * R;
+    const a = rand(0, Math.PI * 2);
+    m.position.set(Math.cos(a) * r, top + y, Math.sin(a) * r);
+    m.rotation.y = rand(0, 6);
+    grp.add(m);
+  };
+  const chunk = [0, 1].map(() => lumpGeometry(0.08 * R, { amount: 0.35, stretch: [1.3, 0.6, 1] }));
+  for (let k = 0; k < 11; k++) place(new THREE.Mesh(chunk[k % 2], tandooriMat()), 0.7, 0.02 * R);
+  const strip = new THREE.TorusGeometry(0.13 * R, 0.016 * R, 5, 14, Math.PI * 0.8);
+  strip.rotateX(-Math.PI / 2);
+  const peppers = [0xc22a16, 0xe0a020].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+  for (let k = 0; k < 10; k++) place(new THREE.Mesh(strip, peppers[k % 2]), 0.7, 0.014 * R);
+  const ring = new THREE.TorusGeometry(0.03 * R, 0.011 * R, 5, 12);
+  ring.rotateX(-Math.PI / 2);
+  const green = new THREE.MeshStandardMaterial({ color: 0x3f8a1e, roughness: 0.4 });
+  for (let k = 0; k < 9; k++) place(new THREE.Mesh(ring, green), 0.74, 0.012 * R);
+  return grp;
 }
 
 /* Flame tongue: noise-driven shader on a camera-facing (around Y) plane. */
@@ -79,7 +169,7 @@ void main() {
   gl_FragColor = vec4(col * a * uIntensity, 1.0);
 }`;
 
-function createFlames(parent, count) {
+function createFlames(parent, count, at) {
   const geo = new THREE.PlaneGeometry(0.62, 1.05, 1, 1);
   geo.translate(0, 0.52, 0);
   const items = [];
@@ -95,9 +185,9 @@ function createFlames(parent, count) {
     });
     const m = new THREE.Mesh(geo, mat);
     const a = (k / count) * Math.PI * 2 + rand(-0.3, 0.3);
-    const r = k === 0 ? 0 : rand(0.15, 0.34);
-    m.position.set(Math.cos(a) * r, 2.12, Math.sin(a) * r);
-    const s = rand(0.75, 1.15);
+    const r = k === 0 ? 0 : rand(0.1, 0.24);
+    m.position.set(at.x + Math.cos(a) * r, 0.05, at.z + Math.sin(a) * r);
+    const s = rand(0.6, 0.85);
     m.scale.set(s, s * rand(0.9, 1.25), s);
     m.renderOrder = 2;
     parent.add(m);
@@ -133,7 +223,7 @@ function createSparks(scene, count, boost) {
 
   const spawn = (i, initial) => {
     const j = i * 3;
-    const r = Math.random() * 0.45;
+    const r = Math.random() * 0.12;
     const a = Math.random() * Math.PI * 2;
     vel[j] = rand(-0.25, 0.25);
     vel[j + 1] = rand(0.9, 2.4);
@@ -141,8 +231,8 @@ function createSparks(scene, count, boost) {
     life[i] = rand(1.0, 2.6);
     age[i] = initial ? Math.random() * life[i] : 0;
     pos[j] = Math.cos(a) * r + vel[j] * age[i];
-    pos[j + 1] = 2.4 + vel[j + 1] * age[i];
-    pos[j + 2] = Math.sin(a) * r + vel[j + 2] * age[i];
+    pos[j + 1] = CHIMNEY.y + vel[j + 1] * age[i];
+    pos[j + 2] = CHIMNEY.z + Math.sin(a) * r + vel[j + 2] * age[i];
   };
   for (let i = 0; i < count; i++) spawn(i, true);
 
@@ -176,8 +266,8 @@ function createSmoke(scene, count) {
   const reset = (it, initial) => {
     it.life = rand(4, 7);
     it.age = initial ? Math.random() * it.life : 0;
-    it.x = rand(-0.3, 0.3);
-    it.z = rand(-0.3, 0.3);
+    it.x = rand(-0.1, 0.1);
+    it.z = CHIMNEY.z + rand(-0.1, 0.1);
     it.dx = rand(-0.25, 0.35);
   };
   for (let k = 0; k < count; k++) {
@@ -195,8 +285,8 @@ function createSmoke(scene, count) {
         it.age += dt;
         if (it.age > it.life) reset(it, false);
         const k = it.age / it.life;
-        it.s.position.set(it.x + it.dx * k * 3 + Math.sin(t * 0.5 + it.life) * 0.2, 2.9 + k * 4.2, it.z);
-        const sc = 0.8 + k * 3.2;
+        it.s.position.set(it.x + it.dx * k * 3 + Math.sin(t * 0.5 + it.life) * 0.2 * k, CHIMNEY.y + 0.1 + k * 4.2, it.z);
+        const sc = 0.35 + k * 3.2;
         it.s.scale.set(sc, sc, 1);
         it.s.material.opacity = Math.sin(Math.PI * k) * 0.09;
       }
@@ -210,7 +300,7 @@ export async function initHero(canvas, container) {
   const renderer = makeRenderer(canvas);
   renderer.shadowMap.enabled = !LOW;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = LOW ? 1.5 : 1.1; // without bloom the scene looks darker
 
   const scene = new THREE.Scene();
   const BG = new THREE.Color(0x140b07);
@@ -229,8 +319,8 @@ export async function initHero(canvas, container) {
   const HDR = bloom ? 1 : 0; // extra brightness only matters when bloom is on
 
   // luci
-  scene.add(new THREE.HemisphereLight(0x8a6450, 0x120a06, 0.7));
-  const key = new THREE.DirectionalLight(0xffd9a8, 1.5);
+  scene.add(new THREE.HemisphereLight(0xa89080, 0x1a120c, 0.9));
+  const key = new THREE.DirectionalLight(0xffe6c8, 2.3);
   key.position.set(-5, 8, 6);
   key.castShadow = !LOW;
   key.shadow.mapSize.set(2048, 2048);
@@ -238,14 +328,14 @@ export async function initHero(canvas, container) {
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.03;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff8a40, 1.4);
+  const rim = new THREE.DirectionalLight(0xffa468, 1.2);
   rim.position.set(4, 5, -7);
   scene.add(rim);
-  const fireLight = new THREE.PointLight(0xff7a2a, 32, 14, 2);
-  fireLight.position.set(0, 3.0, 0);
+  const fireLight = new THREE.PointLight(0xff9448, 5, 9, 2);
+  fireLight.position.set(0, HEARTH + 0.55, 1.75); // glow spilling out of the mouth
   scene.add(fireLight);
-  const innerLight = new THREE.PointLight(0xff5a10, 9, 3, 2);
-  innerLight.position.set(0, 1.5, 0);
+  const innerLight = new THREE.PointLight(0xff7a28, 6, 3, 2);
+  innerLight.position.set(-0.4, HEARTH + 0.5, -0.2);
   scene.add(innerLight);
 
   // pavimento in cotto
@@ -259,164 +349,249 @@ export async function initHero(canvas, container) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // basamento in mattoni
-  const bricks = brickMaps([4, 1]);
-  const stoneTop = new THREE.MeshStandardMaterial({ color: 0x4a3426, roughness: 0.85, bumpMap: floor.bump, bumpScale: 1 });
-  const plinth = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.8, 1.95, 0.6, 8),
-    [new THREE.MeshStandardMaterial({ map: bricks.map, bumpMap: bricks.bump, bumpScale: 3, roughness: 0.9 }), stoneTop, stoneTop]
+  // basamento in mattoni con piano di lavoro in pietra
+  const bricks = brickMaps([4, 2]);
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 1.05, 4.0),
+    new THREE.MeshStandardMaterial({ map: bricks.map, bumpMap: bricks.bump, bumpScale: 3, roughness: 0.9 })
   );
-  plinth.position.y = -0.3;
-  plinth.rotation.y = Math.PI / 8;
-  plinth.castShadow = plinth.receiveShadow = true;
-  scene.add(plinth);
+  base.position.set(0, -0.075, 0.35);
+  const slab = new THREE.Mesh(
+    new RoundedBoxGeometry(3.8, 0.12, 4.2, 3, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0x6b5444, roughness: 0.7, bumpMap: floor.bump, bumpScale: 0.4 })
+  );
+  slab.position.set(0, HEARTH - 0.06, 0.35);
+  for (const m of [base, slab]) {
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  }
 
-  /* ---------------- tandoor */
-  const clay = clayMaps(H, [1.0, 1.3]);
-  const outer = new THREE.Mesh(
-    wobblyLathe(OUTER, 96, { H, amp: 0.014, ampAt: (y) => (y > 2.4 ? 0.5 : 1) }),
-    new THREE.MeshStandardMaterial({
-      map: clay.map, bumpMap: clay.bump, bumpScale: 2.2, roughness: 0.9, side: THREE.DoubleSide,
+  /* ---------------- forno da pizza */
+  const oven = new THREE.Group();
+  oven.position.y = HEARTH;
+  scene.add(oven);
+
+  // cupola a mosaico, aperta davanti
+  const tiles = domeMaps();
+  const dome = new THREE.Mesh(
+    cutMouth(domeGeometry(1.42, 1.34, 0.01)),
+    new THREE.MeshPhysicalMaterial({
+      map: tiles.map, bumpMap: tiles.bump, bumpScale: 2.5, roughness: 0.5,
+      clearcoat: 0.35, clearcoatRoughness: 0.35, side: THREE.DoubleSide,
     })
   );
-  outer.castShadow = outer.receiveShadow = true;
-  scene.add(outer);
+  dome.castShadow = dome.receiveShadow = true;
+  oven.add(dome);
 
-  const inner = innerMaps(H, FLOOR + 0.02, 1.85);
+  // volta interna in mattoni refrattari, illuminata dal fuoco
+  const vault = brickMaps([7, 3]);
   const innerMat = new THREE.MeshStandardMaterial({
-    map: inner.map, bumpMap: clay.bump, bumpScale: 1.5, roughness: 0.95,
-    emissive: 0xffffff, emissiveMap: inner.emissive, emissiveIntensity: 1.2, side: THREE.DoubleSide,
+    map: vault.map, bumpMap: vault.bump, bumpScale: 2, roughness: 0.95,
+    emissive: 0xff5a18, emissiveMap: vault.map, emissiveIntensity: 1, side: THREE.DoubleSide,
   });
-  const innerWall = new THREE.Mesh(wobblyLathe(INNER, 96, { H, amp: 0.008 }), innerMat);
-  innerWall.receiveShadow = true;
-  scene.add(innerWall);
+  oven.add(new THREE.Mesh(cutMouth(domeGeometry(1.3, 1.2, 0)), innerMat));
 
-  // letto di brace + carboni
+  // piano di cottura in pietra
+  const stone = floorMaps(2);
+  const hearth = new THREE.Mesh(
+    new THREE.CircleGeometry(1.32, 48),
+    new THREE.MeshStandardMaterial({ color: 0xffd2a8, map: stone.map, bumpMap: stone.bump, bumpScale: 0.8, roughness: 0.9, emissive: 0x5a1c06, emissiveIntensity: 0.5 })
+  );
+  hearth.rotation.x = -Math.PI / 2;
+  hearth.position.y = 0.006;
+  oven.add(hearth);
+
+  // bocca: arco di mattoni
+  const mortar = new THREE.Mesh(
+    archGeometry(MOUTH_W + 0.012, MOUTH_W + 0.225, 0.68),
+    new THREE.MeshStandardMaterial({ color: 0x5a4638, roughness: 1 })
+  );
+  mortar.position.z = 0.8;
+  mortar.castShadow = mortar.receiveShadow = true;
+  oven.add(mortar);
+  const grain = foodMaps('#ffffff', [
+    { color: 'rgba(60,24,10,A)', count: 260, r: [1, 5], alpha: [0.15, 0.4], bump: -0.4 },
+    { color: 'rgba(30,14,8,A)', count: 14, r: [20, 60], alpha: [0.1, 0.3] },
+  ]);
+  for (const tx of [grain.map, grain.bump]) {
+    tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+    tx.repeat.set(2, 2);
+  }
+  const brickMat = new THREE.MeshStandardMaterial({ map: grain.map, bumpMap: grain.bump, bumpScale: 2, roughness: 0.88 });
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const brickTint = () => tint.setHSL(rand(0.035, 0.055), rand(0.45, 0.6), rand(0.27, 0.38));
+  const WEDGES = 13;
+  const wedges = new THREE.InstancedMesh(wedgeGeometry(MOUTH_W, MOUTH_W + 0.24, Math.PI / WEDGES, 0.72), brickMat, WEDGES);
+  for (let k = 0; k < WEDGES; k++) {
+    dummy.position.set(0, MOUTH_LEG, 0.8);
+    dummy.rotation.set(0, 0, ((k + 0.5) / WEDGES) * Math.PI);
+    dummy.updateMatrix();
+    wedges.setMatrixAt(k, dummy.matrix);
+    wedges.setColorAt(k, brickTint());
+  }
+  const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, MOUTH_LEG / 2 - 0.012, 0.72), brickMat, 4);
+  for (let k = 0; k < 4; k++) {
+    dummy.position.set((k % 2 ? 1 : -1) * (MOUTH_W + 0.12), (Math.floor(k / 2) + 0.5) * (MOUTH_LEG / 2), 0.8 + 0.36);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    legs.setMatrixAt(k, dummy.matrix);
+    legs.setColorAt(k, brickTint());
+  }
+  for (const m of [wedges, legs]) {
+    m.castShadow = m.receiveShadow = true;
+    oven.add(m);
+  }
+
+  // canna fumaria in rame sopra la bocca
+  const flueMat = new THREE.MeshStandardMaterial({ color: 0xb0623a, metalness: 1, roughness: 0.38, bumpMap: hammeredBump([4, 6]), bumpScale: 0.5 });
+  const flue = new THREE.Mesh(new THREE.LatheGeometry([
+    [0.25, 0.72], [0.25, 1.0], [0.17, 1.2], [0.16, 2.0], [0.185, 2.0], [0.185, 2.06], [0.15, 2.06], [0.14, 1.9],
+  ].map(([x, y]) => new THREE.Vector2(x, y)), 40), flueMat);
+  flue.material.side = THREE.DoubleSide;
+  flue.position.z = 0.98;
+  flue.castShadow = true;
+  oven.add(flue);
+  const cowl = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.16, 40), flueMat);
+  cowl.position.set(0, 2.27, 0.98);
+  cowl.castShadow = true;
+  oven.add(cowl);
+  const stay = new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6);
+  for (let k = 0; k < 4; k++) {
+    const m = new THREE.Mesh(stay, flueMat);
+    const a = (k / 4) * Math.PI * 2 + 0.6;
+    m.position.set(Math.cos(a) * 0.168, 2.12, 0.98 + Math.sin(a) * 0.168);
+    oven.add(m);
+  }
+
+  /* ---------------- fuoco: brace e ceppi, di lato rispetto ai cibi */
+  const FIRE = new THREE.Vector3(-0.3, 0, -0.55);
   const bed = new THREE.Mesh(
-    new THREE.CircleGeometry(0.9, 48),
+    new THREE.CircleGeometry(0.44, 32),
     new THREE.MeshBasicMaterial({ map: emberBedTexture(), toneMapped: false })
   );
   bed.rotation.x = -Math.PI / 2;
-  bed.position.y = FLOOR + 0.005;
-  scene.add(bed);
-
+  bed.position.set(FIRE.x, 0.012, FIRE.z);
+  oven.add(bed);
   const crack = emberCrackTexture();
   const coalMat = new THREE.MeshStandardMaterial({
     color: 0x1a1412, roughness: 0.95, emissive: 0xffffff, emissiveMap: crack, emissiveIntensity: 1.5,
   });
-  const ashMat = new THREE.MeshStandardMaterial({
-    color: 0x6b625c, roughness: 1, emissive: 0xff5a14, emissiveIntensity: 0.25,
-  });
-  const coalGeo = lumpGeometry(0.07, { detail: 1, amount: 0.35, stretch: [1.2, 0.7, 1] });
-  const coalCount = LOW ? 40 : 90;
-  const coals = new THREE.InstancedMesh(coalGeo, coalMat, coalCount);
-  const ash = new THREE.InstancedMesh(coalGeo, ashMat, Math.floor(coalCount / 3));
-  const dummy = new THREE.Object3D();
-  const placeCoal = (mesh, n) => {
-    for (let k = 0; k < n; k++) {
-      const r = Math.sqrt(Math.random()) * 0.8;
-      const a = rand(0, Math.PI * 2);
-      dummy.position.set(Math.cos(a) * r, FLOOR + rand(0.02, 0.07), Math.sin(a) * r);
-      dummy.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6));
-      dummy.scale.setScalar(rand(0.6, 1.4));
-      dummy.updateMatrix();
-      mesh.setMatrixAt(k, dummy.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    scene.add(mesh);
-  };
-  placeCoal(coals, coalCount);
-  placeCoal(ash, Math.floor(coalCount / 3));
-
-  // naan attaccati alla parete interna
-  for (let k = 0; k < 3; k++) {
-    const { geometry, spots } = naanGeometry({ halfW: 0.19, front: 0.27, back: 0.23, thick: 0.028, bubbles: 7, rings: 10, segs: 40 });
-    const maps = naanMaps(spots);
-    const pos = geometry.attributes.position;
-    const a0 = (k / 3) * Math.PI * 2 + 0.9;
-    const Y0 = rand(1.72, 1.85);
-    for (let n = 0; n < pos.count; n++) {
-      const x = pos.getX(n);
-      const y = pos.getY(n);
-      const z = pos.getZ(n);
-      const Y = Y0 + z;
-      const R = innerRadius(Y) - 0.012 - y;
-      const ang = a0 + x / R;
-      pos.setXYZ(n, Math.cos(ang) * R, Y, Math.sin(ang) * R);
-    }
-    geometry.computeVertexNormals();
-    const naan = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-      map: maps.map, bumpMap: maps.bump, roughness: 0.85, side: THREE.DoubleSide,
-      emissive: 0xff6a20, emissiveIntensity: 0.12,
-    }));
-    scene.add(naan);
+  const coalCount = LOW ? 30 : 60;
+  const coals = new THREE.InstancedMesh(lumpGeometry(0.05, { detail: 1, amount: 0.35, stretch: [1.2, 0.7, 1] }), coalMat, coalCount);
+  for (let k = 0; k < coalCount; k++) {
+    const r = Math.sqrt(Math.random()) * 0.46;
+    const a = rand(0, Math.PI * 2);
+    dummy.position.set(FIRE.x + Math.cos(a) * r, rand(0.02, 0.06), FIRE.z + Math.sin(a) * r);
+    dummy.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6));
+    dummy.scale.setScalar(rand(0.6, 1.4));
+    dummy.updateMatrix();
+    coals.setMatrixAt(k, dummy.matrix);
   }
+  oven.add(coals);
+  const logGeo = new THREE.CylinderGeometry(0.06, 0.07, 0.62, 10);
+  [[0.4, 0.09, 0.1], [2.2, 0.1, -0.08], [1.3, 0.2, 0.16]].forEach(([ry, y, tilt]) => {
+    const log = new THREE.Mesh(logGeo, coalMat);
+    log.position.set(FIRE.x, y, FIRE.z);
+    log.rotation.set(0, ry, Math.PI / 2 + tilt, 'YXZ');
+    oven.add(log);
+  });
+  const flames = createFlames(oven, LOW ? 4 : 6, FIRE);
 
-  // fuoco
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softDotTexture(), color: 0xff7a2a, transparent: true, opacity: 0.3,
+    map: softDotTexture(), color: 0xff7a2a, transparent: true, opacity: 0.2,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   }));
-  halo.position.set(0, 2.85, 0);
-  halo.scale.set(3.2, 3.2, 1);
-  scene.add(halo);
-  const flames = createFlames(scene, LOW ? 4 : 6);
+  halo.position.set(0, 0.45, 1.7);
+  halo.scale.set(2.4, 2, 1);
+  oven.add(halo);
 
-  /* ---------------- spiedini */
-  const steel = new THREE.MeshStandardMaterial({ color: 0x8c8784, metalness: 1, roughness: 0.48 });
+  /* ---------------- dentro il forno: pizza e naan */
+  const pizzaIn = createPizza(0.34);
+  pizzaIn.position.set(0.16, 0.012, 0.42);
+  oven.add(pizzaIn);
+  const addNaan = (parent, opts, x, y, z, ry) => {
+    const { geometry, spots } = naanGeometry(opts);
+    const maps = naanMaps(spots);
+    const naan = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
+      map: maps.map, bumpMap: maps.bump, bumpScale: 1.5, roughness: 0.72,
+      clearcoat: 0.18, clearcoatRoughness: 0.5, sheen: 0.5, sheenColor: 0xffd9a0, sheenRoughness: 0.6,
+    }));
+    naan.position.set(x, y, z);
+    naan.rotation.set(rand(-0.03, 0.03), ry, rand(-0.03, 0.03));
+    naan.castShadow = naan.receiveShadow = true;
+    parent.add(naan);
+  };
+  addNaan(oven, { halfW: 0.2, front: 0.3, back: 0.25, thick: 0.035, bubbles: 7, rings: 12, segs: 48 }, 0.55, 0.025, -0.2, 0.9);
+
+  /* ---------------- sul piano: pizza sulla pala, piastra con il grill */
+  const LEDGE = 0.008;
+  const peelWood = woodMaps([0.6, 0.6]);
+  const peelMat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, map: peelWood.map, bumpMap: peelWood.bump, bumpScale: 0.6, roughness: 0.7 });
+  peelMat.color.multiplyScalar(2.4);
+  const peel = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.025, 48), peelMat);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.75), peelMat);
+  handle.position.z = 0.75;
+  peel.add(blade, handle);
+  const pizzaOut = createPizza(0.4);
+  pizzaOut.position.y = 0.014;
+  peel.add(pizzaOut);
+  peel.position.set(1.18, LEDGE + 0.013, 1.86);
+  peel.rotation.y = 0.75;
+  peel.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+  oven.add(peel);
+
+  const iron = new THREE.MeshStandardMaterial({ color: 0x24211f, metalness: 0.7, roughness: 0.55, bumpMap: hammeredBump([3, 2]), bumpScale: 0.4 });
+  const grill = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.LatheGeometry([
+    [0.001, 0], [0.4, 0], [0.46, 0.05], [0.47, 0.055], [0.465, 0.065], [0.4, 0.022], [0.001, 0.022],
+  ].map(([x, y]) => new THREE.Vector2(x, y)), 56), iron);
+  plate.scale.x = 1.25;
+  grill.add(plate);
   const char = foodMaps('#8c4220', [
     { color: 'rgba(30,10,4,A)', count: 160, r: [2, 9], alpha: [0.4, 0.9], bump: -0.6 },
     { color: 'rgba(200,110,60,A)', count: 80, r: [3, 10], alpha: [0.15, 0.35], bump: 0.4 },
     { color: 'rgba(255,190,120,A)', count: 60, r: [1, 3], alpha: [0.2, 0.4] },
   ]);
   const seekhMat = new THREE.MeshStandardMaterial({ map: char.map, bumpMap: char.bump, bumpScale: 2, roughness: 0.55 });
-  const tikkaMaps = foodMaps('#c4441c', [
-    { color: 'rgba(40,10,2,A)', count: 140, r: [2, 10], alpha: [0.4, 0.95], bump: -0.6 },
-    { color: 'rgba(240,120,40,A)', count: 60, r: [4, 14], alpha: [0.2, 0.4] },
-  ]);
-  const tikkaMat = new THREE.MeshStandardMaterial({ map: tikkaMaps.map, bumpMap: tikkaMaps.bump, bumpScale: 2, roughness: 0.5 });
-  const onionMat = new THREE.MeshStandardMaterial({ color: 0xe8c8b0, roughness: 0.5, emissive: 0x401000, emissiveIntensity: 0.2 });
-  const pepperMat = new THREE.MeshStandardMaterial({ color: 0x2f6b1e, roughness: 0.4 });
-
+  const tikkaMat = tandooriMat();
   for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 0.6;
-    const A = new THREE.Vector3(Math.cos(a) * 0.22, 1.3, Math.sin(a) * 0.22);
-    const B = new THREE.Vector3(Math.cos(a) * 0.86, 3.4, Math.sin(a) * 0.86);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, A.distanceTo(B), 6), steel);
-    between(rod, A, B);
-    rod.castShadow = true;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.013, 8, 18), steel);
-    ring.position.copy(B);
-    ring.quaternion.copy(rod.quaternion);
-    ring.rotateX(Math.PI / 2);
-    scene.add(rod, ring);
-
-    if (k === 1) {
-      // chicken tikka: pezzi irregolari alternati a cipolla e peperone
-      const pieces = 5;
-      for (let p = 0; p < pieces; p++) {
-        const t = 0.4 + (p / (pieces - 1)) * 0.34;
-        const at = A.clone().lerp(B, t);
-        const veg = p % 2 === 1;
-        const m = veg
-          ? new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.12), p === 1 ? onionMat : pepperMat)
-          : new THREE.Mesh(lumpGeometry(0.085, { amount: 0.28, stretch: [1.1, 0.9, 1] }), tikkaMat);
-        m.position.copy(at);
-        m.quaternion.copy(rod.quaternion);
-        m.rotateY(rand(0, 6));
-        m.castShadow = true;
-        scene.add(m);
-      }
-    } else {
-      const kebab = new THREE.Mesh(seekhGeometry(0.085, 0.55), seekhMat);
-      between(kebab, A.clone().lerp(B, 0.4), A.clone().lerp(B, 0.72));
-      kebab.rotateY(rand(0, 6));
-      kebab.castShadow = true;
-      scene.add(kebab);
-    }
+    const kebab = new THREE.Mesh(seekhGeometry(0.055, 0.42), seekhMat);
+    kebab.position.set(-0.2 + rand(-0.02, 0.02), 0.075, -0.18 + k * 0.15);
+    kebab.rotation.set(0, rand(0, 6), Math.PI / 2 + rand(-0.04, 0.04), 'ZYX');
+    grill.add(kebab);
   }
+  for (let k = 0; k < 7; k++) {
+    const m = new THREE.Mesh(lumpGeometry(0.075, { amount: 0.28, stretch: [1.1, 0.8, 1] }), tikkaMat);
+    const a = (k / 6) * Math.PI * 2;
+    const r = k === 6 ? 0 : 0.13;
+    m.position.set(0.27 + Math.cos(a) * r, k === 6 ? 0.13 : 0.07, Math.sin(a) * r * 1.3);
+    m.rotation.y = rand(0, 6);
+    grill.add(m);
+  }
+  const onionMat = new THREE.MeshStandardMaterial({ color: 0xdcb4c8, roughness: 0.45 });
+  const onionGeo = new THREE.TorusGeometry(0.055, 0.008, 6, 24);
+  for (let k = 0; k < 5; k++) {
+    const m = new THREE.Mesh(onionGeo, onionMat);
+    m.position.set(rand(-0.3, 0.2), 0.04, 0.27 + rand(-0.03, 0.03));
+    m.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
+    grill.add(m);
+  }
+  grill.position.set(-1.12, LEDGE, 1.86);
+  grill.rotation.y = 0.15;
+  grill.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+  oven.add(grill);
 
-  /* ---------------- allestimento: piatto in ottone con naan, lota di rame */
+  /* ---------------- allestimento: tavolino con piatto in ottone e naan, lota di rame */
+  const tableWood = woodMaps([1, 1]);
+  const table = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.04, 0.98, 0.42, 56),
+    new THREE.MeshStandardMaterial({ map: tableWood.map, bumpMap: tableWood.bump, bumpScale: 1.2, roughness: 0.6 })
+  );
+  table.position.set(3.05, -0.39, 1.25);
+  table.castShadow = table.receiveShadow = true;
+  scene.add(table);
   // piatto d'ottone inciso: profilo con bordo rialzato e cordone arrotolato
   const plateMaps = brassPlateMaps();
   const brass = new THREE.MeshStandardMaterial({
@@ -443,28 +618,22 @@ export async function initHero(canvas, container) {
     for (let n = 0; n < pos.count; n++) uv.setXY(n, pos.getX(n) / (2 * TR) + 0.5, pos.getZ(n) / (2 * TR) + 0.5);
   }
   const tray = new THREE.Mesh(trayGeo, brass);
-  tray.position.set(2.75, -0.58, 1.15);
+  tray.position.set(3.05, -0.16, 1.25);
   tray.receiveShadow = tray.castShadow = true;
   scene.add(tray);
 
   // naan impilati: spessi, con il bordo gonfio, leggermente incurvati
-  const naanY = -0.58 + 0.018;
+  const naanY = -0.16 + 0.018;
   [
     { dx: -0.05, dz: 0.04, cup: 0.0, ry: 0.4 },
     { dx: 0.06, dz: -0.05, cup: -0.035, ry: 2.1 },
     { dx: -0.02, dz: 0.02, cup: -0.05, ry: 3.6 },
   ].forEach((o, k) => {
     const thick = 0.045;
-    const { geometry, spots } = naanGeometry({ halfW: 0.34, front: 0.5, back: 0.42, thick, bubbles: 11, cup: o.cup });
-    const maps = naanMaps(spots);
-    const naan = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
-      map: maps.map, bumpMap: maps.bump, bumpScale: 1.5, roughness: 0.72,
-      clearcoat: 0.18, clearcoatRoughness: 0.5, sheen: 0.5, sheenColor: 0xffd9a0, sheenRoughness: 0.6,
-    }));
-    naan.position.set(2.75 + o.dx, naanY + thick * 0.35 + k * 0.062 - o.cup * 0.35, 1.15 + o.dz);
-    naan.rotation.set(rand(-0.03, 0.03), o.ry, rand(-0.03, 0.03));
-    naan.castShadow = naan.receiveShadow = true;
-    scene.add(naan);
+    addNaan(
+      scene, { halfW: 0.34, front: 0.5, back: 0.42, thick, bubbles: 11, cup: o.cup },
+      3.05 + o.dx, naanY + thick * 0.35 + k * 0.062 - o.cup * 0.35, 1.25 + o.dz, o.ry
+    );
   });
   // lota: smooth spun-copper profile (spline) + very light hammering
   const body = new THREE.SplineCurve([
@@ -481,15 +650,15 @@ export async function initHero(canvas, container) {
     color: 0xc8703f, metalness: 1, roughness: 0.3, bumpMap: hammeredBump([9, 5]), bumpScale: 0.5,
   });
   const lota = new THREE.Mesh(new THREE.LatheGeometry(lotaProfile, 128), lotaMat);
-  lota.position.set(-2.3, -0.6, -1.3);
+  lota.position.set(-2.6, -0.6, 0.6);
   lota.castShadow = true;
   scene.add(lota);
 
   // spezie, scintille, fumo
   const spices = createSpiceOrbit(scene, {
-    count: LOW ? 24 : 40, rMin: 2.3, rMax: 3.9, yMin: 0.2, yMax: 4.6, scale: [0.6, 0.95],
+    count: LOW ? 24 : 40, rMin: 2.7, rMax: 3.8, yMin: 1.1, yMax: 4.6, scale: [0.6, 0.95],
   });
-  const sparks = createSparks(scene, LOW ? 70 : 160, 1 + HDR * 1.2);
+  const sparks = createSparks(scene, LOW ? 20 : 45, 1 + HDR * 1.2);
   const smoke = createSmoke(scene, LOW ? 8 : 14);
 
   /* -------------------------------------------------- interazione */
@@ -516,22 +685,23 @@ export async function initHero(canvas, container) {
       mouse.y += (mouse.ty - mouse.y) * km;
     }
     const e = ease(p);
-    const theta = -0.55 + e * 0.95 + mouse.x * 0.12;
-    const radius = (9.6 - e * 3.6) * distScale;
-    const height = 2.7 + e * 3.4 - mouse.y * 0.3;
+    // from a side view of the whole oven to the front, looking into the mouth
+    const theta = -0.55 + e * 0.6 + mouse.x * 0.12;
+    const radius = (9.6 - e * 4.1) * distScale;
+    const height = 2.7 - e * 0.6 - mouse.y * 0.3;
     camera.position.set(Math.sin(theta) * radius, height, Math.cos(theta) * radius);
-    look.set(0, 1.55 - e * 0.25, 0);
+    look.set(0, 1.3 - e * 0.3, 0);
     camera.lookAt(look);
 
     const fl = reduced ? 1 : 0.86 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23.1) * 0.04;
     const slow = reduced ? 1 : 0.85 + Math.sin(t * 1.3) * 0.1 + Math.sin(t * 2.9 + 2) * 0.05;
-    fireLight.intensity = 32 * fl;
-    innerLight.intensity = 9 * fl;
+    fireLight.intensity = 5 * fl;
+    innerLight.intensity = 6 * fl;
     bed.material.color.setScalar((0.85 + 0.2 * fl) * (1 + HDR * 0.5));
     coalMat.emissiveIntensity = (1.3 + HDR * 1.4) * slow;
     innerMat.emissiveIntensity = (1.0 + HDR * 0.6) * slow;
     halo.material.opacity = 0.2 * fl;
-    flames.update(t, camera, fl * (1 + HDR * 0.2));
+    flames.update(t, camera, fl * (HDR ? 0.5 : 1)); // bloom adds its own brightness
 
     spices.update(adt, t);
     sparks.update(adt, t);
@@ -542,6 +712,8 @@ export async function initHero(canvas, container) {
   function onResize(w, h) {
     const aspect = w / h;
     distScale = aspect < 1 ? Math.min(1.9, 1.15 / aspect) : 1;
+    scene.fog.near = 10 * distScale; // on phones the camera is further away
+    scene.fog.far = 24 * distScale;
     if (w > 900) camera.setViewOffset(w, h, -w * 0.17, 0, w, h);
     else camera.setViewOffset(w, h, 0, h * 0.2, w, h);
     bloom?.setSize(w, h);
