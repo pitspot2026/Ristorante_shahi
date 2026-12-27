@@ -656,14 +656,17 @@ textarea {
   opacity: 1;
 }
 
-.no-webgl .thali-stage {
+.no-webgl .thali-stage,
+.thali-stage.no-3d {
   aspect-ratio: auto;
   min-height: 260px;
   background: var(--pattern) center / 88px, #1f120c;
 }
 
 .no-webgl .thali-stage canvas,
-.no-webgl .thali-hint {
+.no-webgl .thali-hint,
+.thali-stage.no-3d canvas,
+.thali-stage.no-3d .thali-hint {
   display: none;
 }
 
@@ -701,7 +704,8 @@ textarea {
   animation: cardIn 0.35s ease;
 }
 
-.no-webgl .thali-card {
+.no-webgl .thali-card,
+.thali-stage.no-3d .thali-card {
   position: relative;
   left: auto;
   bottom: auto;

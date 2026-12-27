@@ -488,6 +488,15 @@ function failGL(err) {
   document.documentElement.classList.add('no-webgl');
 }
 
+// Se manca una sola scena, lo sfondo di riserva vale solo per il suo riquadro: il resto del 3D continua.
+const failStage = (sel) => (err) => {
+  console.error(err);
+  $(sel).classList.add('no-3d');
+};
+
+// Un file può mancare per un attimo (rete, sito appena ripubblicato): si riprova una volta.
+const retry = (load) => load().catch(() => new Promise((r) => setTimeout(r, 2500)).then(load));
+
 function lazy(el, load) {
   const io = new IntersectionObserver(
     ([e]) => {
@@ -506,7 +515,7 @@ function init3D() {
 
   // Le scene 3D si preparano una alla volta (texture + shader), così il lavoro non si accumula:
   // prima il forno; poi, nei momenti liberi o quando ci si avvicina, il thali e la pentola.
-  let queue = import('./three/hero.js')
+  let queue = retry(() => import('./three/hero.js'))
     .then(async ({ initHero }) => {
       const sticky = $('.hero-sticky');
       heroApi = await initHero($('#hero-canvas'), sticky);
@@ -530,18 +539,17 @@ function init3D() {
     window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 5000 }) : setTimeout(fn, 1500);
 
   const startThali = once(() =>
-    import('./three/thali.js').then(({ initThali }) => {
+    retry(() => import('./three/thali.js')).then(({ initThali }) => {
       thaliApi = initThali($('#thali-canvas'), $('#thali-view'), { dishes: THALI, onSelect: showThaliCard });
       return thaliApi.ready.then(() => {
         $('#thali-stage').classList.add('ready');
-        idle(startHandi); // poi la pentola
       });
-    })
+    }).catch(failStage('#thali-stage')).then(() => idle(startHandi)) // poi la pentola
   );
   const startHandi = once(() =>
-    import('./three/handi.js').then(({ initHandi }) =>
+    retry(() => import('./three/handi.js')).then(({ initHandi }) =>
       initHandi($('#handi-canvas'), $('#handi-stage')).ready.then(() => $('#handi-stage').classList.add('ready'))
-    )
+    ).catch(failStage('#handi-stage'))
   );
   lazy($('#thali-stage'), startThali);
   lazy($('#handi-stage'), startHandi);
