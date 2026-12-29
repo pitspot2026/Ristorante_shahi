@@ -52,7 +52,8 @@ function fillInfo() {
   if (!INFO.vat) document.querySelectorAll('[data-vat-wrap]').forEach((el) => el.remove());
 
   const today = (new Date().getDay() + 6) % 7; // lunedì = 0
-  $('#hours').innerHTML = INFO.hours
+  const hours = $('#hours');
+  if (hours) hours.innerHTML = INFO.hours
     .map(([d, h], idx) => `<li class="${idx === today ? 'today' : ''}${h === 'Chiuso' ? ' closed' : ''}"><span>${esc(d)}</span><span>${esc(h)}</span></li>`)
     .join('');
   $('#year').textContent = new Date().getFullYear();
@@ -71,6 +72,9 @@ const tagsHTML = (it) =>
       : '',
     ...it.a.map((k) => `<span class="al" title="${ALLERGENS[k].label}">${ALLERGENS[k].code}</span>`),
   ].join('');
+
+// indirizzo di un piatto o di una categoria nella pagina del menu (dalla home)
+const menuURL = (hash) => `menu/#${hash}`;
 
 const dishHTML = (it) => `
   <article class="dish" id="dish-${it.id}" data-id="${it.id}">
@@ -166,17 +170,21 @@ function resetFilters() {
   applyFilters();
 }
 
-function scrollToEl(el) {
+function scrollToEl(el, smooth = !REDUCED) {
   const offset = header.offsetHeight + $('#menu-tools').offsetHeight + 12;
-  const y = el.getBoundingClientRect().top + window.scrollY - offset;
-  window.scrollTo({ top: y, behavior: REDUCED ? 'auto' : 'smooth' });
+  // una sezione non ancora "rivelata" è spostata in basso dall'animazione: lo spostamento non va contato
+  const rev = el.closest('.reveal');
+  const t = rev ? getComputedStyle(rev).transform : 'none';
+  const shift = t && t !== 'none' ? new DOMMatrix(t).m42 : 0;
+  const y = el.getBoundingClientRect().top - shift + window.scrollY - offset;
+  window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'instant' });
 }
 
-function showDishInMenu(id) {
+function showDishInMenu(id, smooth) {
   const el = $(`#dish-${id}`);
   if (!el) return;
   if (el.hidden || el.closest('.menu-cat').hidden) resetFilters();
-  scrollToEl(el);
+  scrollToEl(el, smooth);
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
@@ -236,6 +244,38 @@ function initMenu() {
   new IntersectionObserver(([e]) => tools.classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.top < 0), {
     rootMargin: `-${header.offsetHeight + 1}px 0px 0px 0px`,
   }).observe(sentinel);
+
+  // arrivo da un link "menu/#dish-…" o "menu/#cat-…": porta al piatto tenendo conto della barra fissa.
+  // Si ripete al "load", quando i caratteri hanno dato alla pagina l'altezza definitiva.
+  const goHash = (smooth) => {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const el = h && document.getElementById(h);
+    if (!el) return;
+    // la categoria di arrivo compare subito, senza scivolare dal basso
+    const rev = el.closest('.reveal');
+    if (rev && !rev.classList.contains('in')) {
+      rev.style.transition = 'none';
+      rev.classList.add('in');
+      void rev.offsetWidth;
+      rev.style.transition = '';
+    }
+    if (h.startsWith('dish-')) showDishInMenu(h.slice(5), smooth);
+    else if (h.startsWith('cat-')) scrollToEl(el, smooth);
+  };
+  if (location.hash) {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    requestAnimationFrame(() => goHash(false));
+    if (document.readyState !== 'complete') window.addEventListener('load', () => goHash(false), { once: true });
+  }
+  window.addEventListener('hashchange', () => goHash(!REDUCED));
+}
+
+/* ------------------------------------------------------------ anteprima del menu (home) */
+
+function renderTeaser() {
+  $('#teaser-cats').innerHTML = CATEGORIES.map(
+    (c) => `<a href="${menuURL(`cat-${c.id}`)}" class="chip">${esc(c.name)} <span>${c.items.length}</span></a>`
+  ).join('');
 }
 
 /* ------------------------------------------------------------ specialità */
@@ -260,6 +300,7 @@ function renderSpecials() {
           <span class="spec-price">${priceLabel(it)}</span>
           <span class="spec-note">${esc(note)}</span>
         </div>
+        <a class="link-arrow spec-link" href="${menuURL(`dish-${it.id}`)}">Vedi nel menu →</a>
       </article>`;
   }).join('');
 }
@@ -295,7 +336,7 @@ function showThaliCard(id) {
     <div class="dish-tags">${tagsHTML(it)}</div>
     <div class="card-foot">
       <span class="card-price">${formatPrice(it.p)}</span>
-      <button class="link-btn" type="button" data-goto="${it.id}">Vedi nel menu →</button>
+      <a class="link-btn" href="${menuURL(`dish-${it.id}`)}">Vedi nel menu →</a>
     </div>`;
   card.hidden = false;
 }
@@ -317,8 +358,6 @@ function initThaliUI() {
       showThaliCard(null);
       thaliApi?.select(null);
     }
-    const g = e.target.closest('[data-goto]');
-    if (g) showDishInMenu(g.dataset.goto);
   });
 }
 
@@ -419,9 +458,10 @@ function initReservation() {
 
 /* ------------------------------------------------------------ scroll */
 
-const hero = $('#top');
+const hero = $('.hero');
 const copy1 = $('.hero-copy-1');
 const copy2 = $('.hero-copy-2');
+const hintEl = $('.scroll-hint');
 let heroApi = null;
 let heroP = 0;
 const smooth = (a, b, x) => {
@@ -431,6 +471,7 @@ const smooth = (a, b, x) => {
 
 function onScroll() {
   header.classList.toggle('scrolled', window.scrollY > 40);
+  if (!hero) return;
   const r = hero.getBoundingClientRect();
   const range = r.height - window.innerHeight;
   heroP = range > 0 ? Math.min(1, Math.max(0, -r.top / range)) : 0;
@@ -442,7 +483,7 @@ function onScroll() {
   copy2.style.opacity = o2;
   copy2.style.transform = `translateY(${(1 - o2) * 30}px)`;
   copy2.style.visibility = o2 < 0.01 ? 'hidden' : 'visible';
-  $('.scroll-hint').style.opacity = 1 - smooth(0.02, 0.1, heroP);
+  hintEl.style.opacity = 1 - smooth(0.02, 0.1, heroP);
   heroApi?.setProgress(heroP);
 }
 
@@ -515,10 +556,14 @@ function init3D() {
 
   // Le scene 3D si preparano una alla volta (texture + shader), così il lavoro non si accumula:
   // prima il forno; poi, nei momenti liberi o quando ci si avvicina, il thali e la pentola.
-  let queue = retry(() => import('./three/hero.js'))
+  const heroCanvas = $('#hero-canvas');
+  const thaliStage = $('#thali-stage');
+  const handiStage = $('#handi-stage');
+  let queue = Promise.resolve();
+  if (heroCanvas) queue = retry(() => import('./three/hero.js'))
     .then(async ({ initHero }) => {
       const sticky = $('.hero-sticky');
-      heroApi = await initHero($('#hero-canvas'), sticky);
+      heroApi = await initHero(heroCanvas, sticky);
       heroApi.setProgress(heroP);
       await heroApi.ready;
       requestAnimationFrame(() => sticky.classList.add('ready'));
@@ -546,26 +591,29 @@ function init3D() {
       });
     }).catch(failStage('#thali-stage')).then(() => idle(startHandi)) // poi la pentola
   );
-  const startHandi = once(() =>
+  const startHandi = !handiStage ? () => {} : once(() =>
     retry(() => import('./three/handi.js')).then(({ initHandi }) =>
       initHandi($('#handi-canvas'), $('#handi-stage')).ready.then(() => $('#handi-stage').classList.add('ready'))
     ).catch(failStage('#handi-stage'))
   );
-  lazy($('#thali-stage'), startThali);
-  lazy($('#handi-stage'), startHandi);
+  if (thaliStage) lazy(thaliStage, startThali);
+  if (handiStage) lazy(handiStage, startHandi);
   // a pagina ferma, prepara in anticipo le scene successive
-  queue.then(() => idle(startThali));
+  queue.then(() => idle(thaliStage ? startThali : startHandi));
 }
 
 /* ------------------------------------------------------------ avvio */
 
 // il 3D parte per primo: download e preparazione del forno procedono mentre si costruisce il resto della pagina
+// Un solo script per tutte le pagine: ogni parte si avvia solo se la pagina contiene i suoi elementi.
 init3D();
 fillInfo();
-$('.storia-arch').innerHTML = mughalArch(400, 508, { spring: 0.46, apex: 0.09, lobes: 9, pad: 0.085 });
-initMenu();
-renderSpecials();
-initThaliUI();
-initReservation();
+const ARCH = { spring: 0.46, apex: 0.09, lobes: 9, pad: 0.085 };
+$$('.storia-arch, .page-hero-arch').forEach((el) => (el.innerHTML = mughalArch(400, 508, ARCH)));
+if ($('#menu-list')) initMenu();
+if ($('#teaser-cats')) renderTeaser();
+if ($('#spec-grid')) renderSpecials();
+if ($('#thali-chips')) initThaliUI();
+if ($('#res-form')) initReservation();
 initReveal();
 onScroll();

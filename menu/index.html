@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <title>Menu · Ristorante Shahi, cucina indiana e pakistana a Soliera</title>
+  <meta name="description" content="Il menu completo del Ristorante Shahi: antipasti, grill dal forno, curry, biryani, piatti vegetariani, naan, pizze e lassi, con prezzi, allergeni e livello di piccantezza." />
+<!-- @include head -->
+</head>
+<body>
+<!-- @include header -->
+
+  <main id="main">
+    <section class="page-hero" aria-labelledby="page-title">
+      <div class="page-hero-arch" aria-hidden="true"></div>
+      <div class="container page-hero-inner">
+        <p class="eyebrow">Alla carta</p>
+        <h1 class="section-title" id="page-title">Il <em>menu</em></h1>
+        <p class="section-lead">Tutti i nostri piatti, dagli antipasti ai lassi. Filtra per trovare subito quello che fa per te.</p>
+      </div>
+    </section>
+
+    <section class="section menu menu-page" id="menu" aria-label="Piatti">
+
+      <div class="container">
+        <div class="menu-filters">
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <span class="sr-only">Cerca nel menu</span>
+            <input type="search" id="menu-search" placeholder="Cerca un piatto o un ingrediente…" autocomplete="off" />
+          </label>
+          <button class="toggle" id="f-veg" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-9 6-15 15-15 0 9-6 15-15 15zM5 20l8-8"/></svg>
+            Vegetariano
+          </button>
+          <button class="toggle" id="f-mild" type="button" aria-pressed="false">Poco piccante</button>
+          <details class="allergen-filter" id="al-filter">
+            <summary>Escludi allergeni <span class="al-count" id="al-count"></span></summary>
+            <div class="al-panel" id="al-panel"></div>
+          </details>
+        </div>
+      </div>
+
+      <div class="menu-tools" id="menu-tools">
+        <div class="container">
+          <nav class="cat-tabs" id="cat-tabs" aria-label="Categorie del menu"></nav>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="menu-list" id="menu-list"></div>
+        <p class="menu-empty" id="menu-empty" hidden>
+          Nessun piatto corrisponde ai filtri.
+          <button type="button" class="link-btn" id="menu-reset">Azzera i filtri</button>
+        </p>
+        <footer class="menu-foot">
+          <p class="legend" id="al-legend"></p>
+          <p class="small">Allergeni e livello di piccantezza sono indicativi. Se hai allergie o intolleranze, chiedi al personale prima di ordinare. Possiamo regolare la piccantezza di quasi tutti i piatti.</p>
+        </footer>
+      </div>
+    </section>
+
+  </main>
+
+<!-- @include footer -->
+</body>
+</html>

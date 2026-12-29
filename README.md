@@ -16,7 +16,8 @@ npm run build    # crea la cartella dist/ da pubblicare (Netlify, Vercel, GitHub
 |---|---|
 | Piatti, prezzi, allergeni, piccantezza | `src/data/menu.js` |
 | Indirizzo, telefono, WhatsApp, orari, social | `src/data/info.js` |
-| Testi delle sezioni | `index.html` |
+| Testi delle pagine | `index.html` (home), `menu/`, `chi-siamo/`, `contatti/` |
+| Intestazione, piè di pagina, prenotazione | `src/partials/` |
 | Colori e font | `src/style.css` (variabili in `:root`) |
 | Piatti del thali 3D / specialità | `src/main.js` (`THALI`, `SPECIALS`) |
 | Scene 3D | `src/three/hero.js`, `thali.js`, `handi.js` |

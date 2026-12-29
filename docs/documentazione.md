@@ -26,17 +26,29 @@ Spiega cosa fa il sito, come è organizzato, come si modifica, come si pubblica 
 
 ## 1. Cosa contiene il sito
 
-Una sola pagina, divisa in sezioni:
+Quattro pagine, con indirizzi puliti:
+
+| Pagina | Indirizzo | Contenuto |
+|---|---|---|
+| **Home** | `/` | Apertura con il forno 3D, striscia informativa, thali 3D, specialità, anteprima del menu, prenotazione |
+| **Menu** | `/menu/` | Il menu completo con ricerca e filtri |
+| **Chi siamo** | `/chi-siamo/` | La storia, la pentola di rame 3D, i numeri chiave e un invito a menu e prenotazione |
+| **Contatti** | `/contatti/` | Modulo di prenotazione, indirizzo, contatti e orari |
+
+Intestazione e piè di pagina sono uguali su tutte le pagine; la voce della pagina in cui ci si trova è evidenziata. Il pulsante "Prenota" porta al modulo nella stessa pagina (home e contatti) oppure alla pagina Contatti.
+
+Le sezioni, pagina per pagina:
 
 | Sezione | Contenuto |
 |---|---|
 | **Apertura (hero)** | Forno da pizza 3D con cupola a mosaico, fuoco, pizza e naan in cottura, grill su piastra, spezie che volano, lota in rame e vassoio di naan. Scorrendo, la telecamera arriva davanti alla bocca del forno. |
 | **Striscia informativa** | Quattro punti in breve, tra cui "Asporto: chiama e passa a ritirare". |
-| **Il nostro thali** | Vassoio 3D con 8 piatti (chicken tikka masala, palak paneer, chana daal, chana masala, raita, gulab jamun, chicken biriyani, naan). Si fa ruotare trascinando. Toccando una ciotola si apre la scheda del piatto, con il link "vedi nel menu". |
-| **Le specialità della casa** | Quattro schede con arco moghul: Shahi Grill, Chicken Biriyani, Pizza Shahi, Shahi Starter Mix. |
-| **Il menu** | 75 piatti in 10 categorie, con ricerca per nome o ingrediente, filtri "Vegetariano" e "Poco piccante", esclusione degli allergeni e indicazione della piccantezza. |
-| **Chi siamo** | Testo sul ristorante e pentola di rame 3D con biryani dentro un arco moghul, più numeri chiave (piatti, categorie, forno). |
-| **Prenota un tavolo** | Modulo che prepara un messaggio WhatsApp precompilato. Gli orari disponibili seguono i giorni di apertura, e il martedì il modulo avvisa che il ristorante è chiuso. Accanto ci sono indirizzo con link a Google Maps, contatti e orari settimanali con il giorno corrente evidenziato. |
+| **Il nostro thali** | Vassoio 3D con 8 piatti (chicken tikka masala, palak paneer, chana daal, chana masala, raita, gulab jamun, chicken biriyani, naan). Si fa ruotare trascinando. Toccando una ciotola si apre la scheda del piatto, con il link "vedi nel menu" che apre la pagina del menu sul piatto, evidenziato. |
+| **Le specialità della casa** | Quattro schede con arco moghul: Shahi Grill, Chicken Biriyani, Pizza Shahi, Shahi Starter Mix. Ognuna ha il link "Vedi nel menu". |
+| **Anteprima del menu** (home) | Numero di piatti e categorie, una scheda per categoria che apre il menu già posizionato lì, e il pulsante "Sfoglia il menu completo". |
+| **Il menu** (pagina Menu) | 75 piatti in 10 categorie, con ricerca per nome o ingrediente, filtri "Vegetariano" e "Poco piccante", esclusione degli allergeni e indicazione della piccantezza. |
+| **Chi siamo** (pagina Chi siamo) | Testo sul ristorante e pentola di rame 3D con biryani dentro un arco moghul, più numeri chiave (piatti, categorie, forno). |
+| **Prenota un tavolo** (home e pagina Contatti) | Modulo che prepara un messaggio WhatsApp precompilato. Gli orari disponibili seguono i giorni di apertura, e il martedì il modulo avvisa che il ristorante è chiuso. Accanto ci sono indirizzo con link a Google Maps, contatti e orari settimanali con il giorno corrente evidenziato. |
 | **Footer** | Link a Facebook (e Instagram, quando sarà disponibile), con anno e luogo. |
 
 **Su telefono** il sito usa scene 3D più leggere: meno particelle e chicchi, niente bagliore (bloom), risoluzione più bassa.
@@ -89,8 +101,11 @@ L'andamento si controlla nella scheda **Actions** del repository. Se il telefono
 
 ```
 shahi/
-├── index.html                 # struttura e testi della pagina
-├── vite.config.js             # configurazione di Vite (percorsi relativi)
+├── index.html                 # home
+├── menu/index.html            # pagina Menu       (/menu/)
+├── chi-siamo/index.html       # pagina Chi siamo  (/chi-siamo/)
+├── contatti/index.html        # pagina Contatti   (/contatti/)
+├── vite.config.js             # configurazione di Vite: le quattro pagine e l'inserimento delle parti comuni
 ├── package.json               # dipendenze e comandi
 ├── public/favicon.svg         # icona del sito
 ├── .github/workflows/deploy.yml   # pubblicazione automatica su GitHub Pages
@@ -98,7 +113,12 @@ shahi/
 │   ├── documentazione.md      # questo documento
 │   └── ordini-asporto.md      # valutazione ordini online, pagamento e stampa
 └── src/
-    ├── main.js                # avvio: menu, filtri, specialità, thali, prenotazioni, caricamento del 3D
+    ├── main.js                # unico script per tutte le pagine: avvia solo ciò che la pagina contiene
+    ├── partials/              # parti comuni inserite in ogni pagina
+    │   ├── head.html          # meta, icona, caratteri
+    │   ├── header.html        # intestazione e navigazione
+    │   ├── footer.html        # piè di pagina e script
+    │   └── prenota.html       # modulo di prenotazione e contatti (home e Contatti)
     ├── style.css              # tutto lo stile (colori e font nelle variabili :root)
     ├── env.js                 # rileva telefono/PC poco potente, "riduci movimento", supporto 3D
     ├── arch.js                # genera gli archi moghul in SVG
@@ -158,9 +178,37 @@ Per aggiungere una categoria basta aggiungere un blocco `{ id, name, items: [...
 - `SPECIALS`: le 4 schede, con identificativo del piatto, sopratitolo e nota.
 - `THALI`: gli 8 piatti del vassoio 3D. Il campo `kind` indica quale modello 3D usare. Modificarlo richiede di intervenire anche su `src/three/thali.js`.
 
-### Testi delle sezioni: `index.html`
+### Testi delle pagine
 
-Titoli, frasi dell'apertura, testo di "Chi siamo", striscia informativa e testi del modulo di prenotazione.
+| Cosa | File |
+|---|---|
+| Apertura, striscia, thali, specialità, anteprima del menu | `index.html` |
+| Titolo e introduzione del menu | `menu/index.html` |
+| Testo di "Chi siamo" | `chi-siamo/index.html` |
+| Modulo di prenotazione e riquadro contatti | `src/partials/prenota.html` (vale per home e Contatti) |
+| Voci di navigazione | `src/partials/header.html` |
+| Piè di pagina | `src/partials/footer.html` |
+
+Ogni pagina ha il proprio `<title>` e la propria descrizione per i motori di ricerca, in cima al suo file.
+
+### Come funzionano le parti comuni
+
+Nelle pagine, una riga `<!-- @include header -->` viene sostituita dal contenuto di `src/partials/header.html`, sia con `npm run dev` sia nella build. Lo fa un piccolo plugin dentro `vite.config.js`, che nelle parti sostituisce anche:
+
+| Segnaposto | Valore |
+|---|---|
+| `{{root}}` | percorso verso la home: `./` in home, `../` nelle altre pagine |
+| `{{home}}` | vuoto in home (link diretti come `#thali`), altrimenti `../` |
+| `{{top}}` | destinazione del logo: `#top` in home, altrimenti la home |
+| `{{book}}` | destinazione di "Prenota": `#prenota` in home e Contatti, altrimenti la pagina Contatti |
+
+Il link con `data-nav="menu"` (o `chi-siamo`, `contatti`) riceve `aria-current="page"` nella pagina corrispondente.
+
+**Aggiungere una pagina:** creare la cartella con il suo `index.html` (copiando una pagina esistente), aggiungerne il nome all'elenco `PAGES` in `vite.config.js` e, se serve, una voce in `header.html`.
+
+### Link a un piatto o a una categoria
+
+`menu/#dish-<id>` apre il menu sul piatto (con evidenziazione); `menu/#cat-<id>` sulla categoria. Gli identificativi sono quelli di `src/data/menu.js`. Il posizionamento tiene conto della barra dei filtri fissa.
 
 ### Colori e font: `src/style.css`
 
@@ -268,6 +316,7 @@ Su computer i blocchi durante lo scorrimento sono scesi da 5,5 s a 0,09 s.
 | 23/12/2026 | Biryani del thali: base chiara dipinta a riso e più chicchi su telefono (prima si vedeva troppo marrone) |
 | 23/12/2026 | Pentola in rame martellato più realistica e archi in stile moghul (sezione "Chi siamo" e schede delle specialità) |
 | 24/12/2026 | Caricamento più leggero: shader compilati in background, texture caricate in anticipo, scene preparate una alla volta |
+| 29/12/2026 | Sito diviso in pagine (branch `pagine`): home, Menu, Chi siamo, Contatti, con indirizzi puliti e prenotazione anche in fondo alla home |
 | 27/12/2026 | Tandoor sostituito dal forno da pizza (scena 3D, testi e menu): pizze, grill e pane si cuociono lì |
 
 Prima della pubblicazione, il sito è stato rifinito in più passaggi:
