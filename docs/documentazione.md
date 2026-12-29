@@ -217,6 +217,17 @@ Le variabili in `:root` sono `--gold`, `--saffron`, `--bg`, `--cream`, ecc. I fo
 - **Cinzel**: titoli;
 - **Jost**: testo.
 
+**Spazi tra le sezioni**, se si vogliono allargare o stringere:
+
+| Regola in `style.css` | Cosa controlla | Valore attuale |
+|---|---|---|
+| `.section` → `padding` | spazio sopra e sotto ogni sezione | `clamp(44px, 5.5vw, 72px)` |
+| `.section-head` → `margin` | spazio sotto i titoli delle sezioni | `clamp(28px, 4vw, 40px)` |
+| `.page-hero` → `padding` | intestazione con l'arco delle pagine interne | `clamp(28px, 5vw, 56px)` sopra, `clamp(28px, 4vw, 48px)` sotto |
+| `.page-hero + .section` | prima sezione dopo l'intestazione | `clamp(32px, 4vw, 48px)` |
+
+`clamp(minimo, valore, massimo)` adatta lo spazio alla larghezza dello schermo: su telefono si usa il minimo, su schermi larghi il massimo.
+
 ### Archi moghul: `src/arch.js`
 
 La funzione `mughalArch(larghezza, altezza, opzioni)` genera l'arco a sesto acuto polilobato con cornice (pishtaq), rosette e colonnine. Opzioni principali:
@@ -238,6 +249,7 @@ Tutte e tre le scene si disegnano **solo quando sono visibili** sullo schermo e 
 - **Sul piano:** Pizza Shahi sulla pala di legno e piastra con seekh kebab e chicken tikka.
 - **Intorno:** tavolino con vassoio in ottone inciso e tre naan, lota in rame martellato.
 - **Spezie che volano:** peperoncini, anice stellato, cardamomo, cannella, chiodi di garofano, pepe, alloro, coriandolo, curcuma.
+- **Alleggerita:** i pezzi uguali (condimenti della pizza, spiedini, tikka, cipolle) sono disegnati in gruppo con `instanced()`; pizza e naan usano materiali più semplici; le ombre si calcolano una volta sola, perché la scena non si sposta.
 - **Bagliore (bloom):** solo su computer, con un filtro che elimina i pixel non validi ed evita macchie bianche.
 - **Telecamera:** scorrendo passa dalla vista laterale alla bocca del forno.
 
@@ -269,6 +281,11 @@ Il collo di bottiglia non è il download ma la **preparazione delle scene 3D**, 
 3. **Una scena alla volta:** prima il forno. Poi, nei momenti di pausa del browser (`requestIdleCallback`) o quando ci si avvicina, il thali e infine la pentola (`init3D` in `src/main.js`). Ogni scena compare con una dissolvenza solo quando è pronta.
 4. **Controllo del supporto 3D istantaneo** (`src/env.js`): niente contesto grafico di prova all'avvio.
 5. **Telefoni e PC poco potenti** (schermo fino a 768 px oppure 4 core o meno): meno oggetti, niente ombre, niente bloom, niente antialiasing, risoluzione ridotta.
+6. **Shader del bloom preparati nel modo giusto:** su computer il forno passa per il bloom, che disegna su un'immagine intermedia con impostazioni diverse dallo schermo. `createLoop` riceve `compileTarget` e prepara gli shader proprio per quell'immagine, altrimenti andrebbero ricompilati al primo fotogramma.
+7. **Il 3D parte per primo:** in `src/main.js` `init3D()` è chiamato prima di tutto il resto, così il download del forno procede mentre si costruisce la pagina.
+8. **Forno con meno disegni:** da circa 650 a circa 200 disegni per fotogramma su computer, grazie ai pezzi raggruppati e alle ombre statiche (vedi [sezione 6](#6-le-scene-3d)).
+9. **Risoluzione adattiva** (`createLoop` in `utils.js`): se i fotogrammi restano lenti (mediana di 40 fotogrammi sopra 25 ms per due volte di seguito), la risoluzione scende del 15% alla volta, fino a un minimo. Così il forno resta fluido anche su computer meno potenti.
+10. **Pagine separate:** Menu e Contatti non hanno 3D e scaricano circa 21 KB invece di 200 KB; Chi siamo carica solo la pentola.
 
 **Misure** (simulazione di un telefono con scheda grafica reale, prima e dopo l'ottimizzazione):
 
@@ -279,6 +296,17 @@ Il collo di bottiglia non è il download ma la **preparazione delle scene 3D**, 
 | Thali pronto dopo | 27 s | 3,3 s |
 
 Su computer i blocchi durante lo scorrimento sono scesi da 5,5 s a 0,09 s.
+
+**Misure del 29/12/2026**, con la divisione in pagine e il forno alleggerito (cache vuota, mediana di 3 prove; telefono simulato con rete 4G e processore 4 volte più lento):
+
+| Pagina | Contenuto visibile (PC) | Contenuto visibile (telefono) | Dati scaricati | Scena 3D pronta (telefono) |
+|---|---|---|---|---|
+| Home | 0,3–0,4 s | 1,1 s | 200 KB | forno 4,6 s (prima 5,8 s) |
+| Menu | 0,3 s | 0,65 s | 21 KB | nessuna |
+| Chi siamo | 0,5 s | 0,8 s | 184 KB | pentola 2,9 s |
+| Contatti | 0,3 s | 0,8 s | 21 KB | nessuna |
+
+Il forno alleggerito è passato da 21–25 a 37–46 fotogrammi al secondo su computer.
 
 ---
 
@@ -316,8 +344,12 @@ Su computer i blocchi durante lo scorrimento sono scesi da 5,5 s a 0,09 s.
 | 23/12/2026 | Biryani del thali: base chiara dipinta a riso e più chicchi su telefono (prima si vedeva troppo marrone) |
 | 23/12/2026 | Pentola in rame martellato più realistica e archi in stile moghul (sezione "Chi siamo" e schede delle specialità) |
 | 24/12/2026 | Caricamento più leggero: shader compilati in background, texture caricate in anticipo, scene preparate una alla volta |
-| 29/12/2026 | Sito diviso in pagine (branch `pagine`): home, Menu, Chi siamo, Contatti, con indirizzi puliti e prenotazione anche in fondo alla home |
 | 27/12/2026 | Tandoor sostituito dal forno da pizza (scena 3D, testi e menu): pizze, grill e pane si cuociono lì |
+| 27/12/2026 | Un errore in una sola scena 3D non spegne più il 3D di tutta la pagina; ombre aggiornate (PCFShadowMap) |
+| 29/12/2026 | Forno più veloce: shader del bloom preparati in anticipo e 3D avviato per primo |
+| 29/12/2026 | Sito diviso in pagine: home, Menu, Chi siamo, Contatti, con indirizzi puliti e prenotazione anche in fondo alla home |
+| 29/12/2026 | Forno alleggerito: pezzi raggruppati, ombre statiche e risoluzione adattiva |
+| 29/12/2026 | Spazi tra le sezioni ridotti su tutte le pagine (da circa 280 a 144 px su computer) |
 
 Prima della pubblicazione, il sito è stato rifinito in più passaggi:
 - tandoor, thali, lota martellata, spezie, vassoio e naan più realistici;
