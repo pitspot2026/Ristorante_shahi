@@ -719,7 +719,9 @@ export async function initHero(canvas, container) {
   }
 
   const loop = createLoop({
-    container, renderer, scene, camera, update, onResize, render: bloom ? bloom.render : undefined,
+    container, renderer, scene, camera, update, onResize,
+    render: bloom ? bloom.render : undefined,
+    compileTarget: bloom ? bloom.target : null,
   });
 
   return {

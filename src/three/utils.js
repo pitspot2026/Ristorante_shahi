@@ -115,7 +115,7 @@ export function noiseTexture() {
  * With reduced motion it renders on demand (scroll / pointer / resize).
  * update({dt, t, reduced}) returns true while something is still settling.
  */
-export function createLoop({ container, renderer, scene, camera, update, onResize, render }) {
+export function createLoop({ container, renderer, scene, camera, update, onResize, render, compileTarget = null }) {
   let visible = false;
   let raf = 0;
   let last = 0;
@@ -140,8 +140,17 @@ export function createLoop({ container, renderer, scene, camera, update, onResiz
   const parallel = renderer.extensions.has('KHR_parallel_shader_compile') && renderer.compileAsync;
   const draw = () => (render ? render() : renderer.render(scene, camera));
   // dopo la compilazione parallela, un disegno fuori vista prepara il resto (ombre, trasparenze, post-processing)
+  // compileTarget: se la scena viene disegnata su un'immagine intermedia (bloom), gli shader
+  // sono diversi da quelli per lo schermo (niente tone mapping): vanno compilati per quel bersaglio.
+  const compile = () => {
+    const prev = renderer.getRenderTarget();
+    if (compileTarget) renderer.setRenderTarget(compileTarget);
+    const p = renderer.compileAsync(scene, camera); // crea i programmi subito, poi attende in parallelo
+    renderer.setRenderTarget(prev);
+    return p;
+  };
   const warm = parallel
-    ? Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]).then(draw)
+    ? Promise.race([compile(), new Promise((r) => setTimeout(r, 8000))]).then(draw)
     : Promise.resolve().then(draw);
   // carica in anticipo le texture sulla scheda grafica (altrimenti avviene al primo frame visibile)
   const upload = () => {

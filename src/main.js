@@ -559,6 +559,8 @@ function init3D() {
 
 /* ------------------------------------------------------------ avvio */
 
+// il 3D parte per primo: download e preparazione del forno procedono mentre si costruisce il resto della pagina
+init3D();
 fillInfo();
 $('.storia-arch').innerHTML = mughalArch(400, 508, { spring: 0.46, apex: 0.09, lobes: 9, pad: 0.085 });
 initMenu();
@@ -567,4 +569,3 @@ initThaliUI();
 initReservation();
 initReveal();
 onScroll();
-init3D();

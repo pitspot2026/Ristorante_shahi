@@ -31,6 +31,8 @@ export function createBloom(renderer, scene, camera, { strength = 0.6, radius = 
   composer.addPass(new OutputPass());
   return {
     render: () => composer.render(),
+    // la scena viene disegnata qui, non sullo schermo: gli shader vanno compilati per questo bersaglio
+    target: composer.renderTarget1,
     setSize(w, h) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
