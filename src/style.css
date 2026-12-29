@@ -545,13 +545,13 @@ textarea {
 /* ============================================================ sezioni */
 .section {
   position: relative;
-  padding: clamp(56px, 7vw, 96px) 0;
+  padding: clamp(44px, 5.5vw, 72px) 0;
 }
 
 .section-head {
   text-align: center;
   max-width: 680px;
-  margin: 0 auto clamp(32px, 4.5vw, 48px);
+  margin: 0 auto clamp(28px, 4vw, 40px);
 }
 
 .section-head .eyebrow {
@@ -914,7 +914,7 @@ textarea {
 /* ============================================================ menu */
 .menu {
   background: var(--bg-2);
-  padding-bottom: 72px;
+  padding-bottom: 56px;
 }
 
 .menu-tools {
@@ -1639,7 +1639,7 @@ textarea {
 .page-hero {
   position: relative;
   overflow: hidden;
-  padding: calc(var(--header-h) + clamp(36px, 6vw, 72px)) 0 clamp(36px, 5vw, 64px);
+  padding: calc(var(--header-h) + clamp(28px, 5vw, 56px)) 0 clamp(28px, 4vw, 48px);
   text-align: center;
   background:
     radial-gradient(ellipse at 50% 0%, rgba(227, 140, 40, 0.16), transparent 60%),
@@ -1695,11 +1695,11 @@ textarea {
 
 /* nelle pagine interne la prima sezione parte subito sotto l'intestazione */
 .page-hero + .section {
-  padding-top: clamp(40px, 5vw, 64px);
+  padding-top: clamp(32px, 4vw, 48px);
 }
 
 .page-hero + .menu-page {
-  padding-top: clamp(32px, 5vw, 56px);
+  padding-top: clamp(28px, 4vw, 44px);
 }
 
 /* invito finale delle pagine interne */
@@ -1754,7 +1754,7 @@ textarea {
 
 .teaser-cta {
   text-align: center;
-  margin-top: clamp(32px, 5vw, 48px);
+  margin-top: clamp(28px, 4vw, 40px);
 }
 
 .spec-link {
