@@ -121,14 +121,43 @@ export function createLoop({ container, renderer, scene, camera, update, onResiz
   let last = 0;
   let t = 0;
 
+  // Risoluzione adattiva: se la scheda grafica non regge (meno di ~40 fotogrammi al secondo),
+  // la risoluzione del 3D scende un po' alla volta fino a tornare fluida, mai sotto il 75%.
+  // Sui dispositivi potenti resta piena. Si abbassa soltanto, così non oscilla.
+  // Decide sulla mediana di 40 fotogrammi, due volte di fila: i picchi isolati (per esempio
+  // mentre si prepara un'altra scena) non contano.
+  const maxPR = renderer.getPixelRatio();
+  const minPR = Math.max(0.75, maxPR * 0.5);
+  let skip = 0;
+  let slow = 0;
+  const win = [];
+  const adapt = (ms) => {
+    if (skip > 0) return void skip--; // primi fotogrammi dopo l'avvio o una modifica: non affidabili
+    win.push(ms);
+    if (win.length < 40) return;
+    const median = win.sort((a, b) => a - b)[20];
+    win.length = 0;
+    slow = median > 25 ? slow + 1 : 0;
+    const pr = renderer.getPixelRatio();
+    if (slow >= 2 && pr > minPR) {
+      renderer.setPixelRatio(Math.max(minPR, pr * 0.85));
+      slow = 0;
+      skip = 15;
+      resize();
+    }
+  };
+
   const frame = (now) => {
-    raf = 0;
-    const dt = Math.min((now - last) / 1000, 1 / 20);
+    raf = -1; // fotogramma in corso: un resize() chiamato da qui non deve avviare un secondo ciclo
+    const ms = now - last;
+    const dt = Math.min(ms / 1000, 1 / 20);
     last = now;
+    if (!REDUCED) adapt(ms);
     if (!REDUCED) t += dt;
     const busy = update({ dt, t, reduced: REDUCED });
     if (render) render();
     else renderer.render(scene, camera);
+    raf = 0;
     if (visible && (!REDUCED || busy)) raf = requestAnimationFrame(frame);
   };
 
@@ -177,6 +206,9 @@ export function createLoop({ container, renderer, scene, camera, update, onResiz
   const kick = () => {
     if (!raf && visible && compiled) {
       last = performance.now();
+      skip = 20;
+      slow = 0;
+      win.length = 0;
       raf = requestAnimationFrame(frame);
     }
   };
