@@ -35,7 +35,7 @@ Quattro pagine, con indirizzi puliti:
 | **Chi siamo** | `/chi-siamo/` | La storia, la pentola di rame 3D, i numeri chiave e un invito a menu e prenotazione |
 | **Contatti** | `/contatti/` | Modulo di prenotazione, indirizzo, contatti e orari |
 
-Intestazione e piè di pagina sono uguali su tutte le pagine; la voce della pagina in cui ci si trova è evidenziata. Il pulsante "Prenota" porta al modulo nella stessa pagina (home e contatti) oppure alla pagina Contatti.
+Intestazione e piè di pagina sono uguali su tutte le pagine. Le voci dell'intestazione sono **Home · Specialità · Menu · Chi siamo · Contatti** più il pulsante "Prenota"; la voce della pagina in cui ci si trova è evidenziata. "Home" riporta alla home dalle altre pagine e, in home, torna in cima senza ricaricare. Il pulsante "Prenota" porta al modulo nella stessa pagina (home e contatti) oppure alla pagina Contatti.
 
 Le sezioni, pagina per pagina:
 
@@ -349,6 +349,7 @@ Il forno alleggerito è passato da 21–25 a 37–46 fotogrammi al secondo su co
 | 29/12/2026 | Forno più veloce: shader del bloom preparati in anticipo e 3D avviato per primo |
 | 29/12/2026 | Sito diviso in pagine: home, Menu, Chi siamo, Contatti, con indirizzi puliti e prenotazione anche in fondo alla home |
 | 29/12/2026 | Forno alleggerito: pezzi raggruppati, ombre statiche e risoluzione adattiva |
+| 29/12/2026 | Intestazione: "Home" al posto di "Thali" (il thali resta in home, scorrendo) |
 | 29/12/2026 | Spazi tra le sezioni ridotti su tutte le pagine (da circa 280 a 144 px su computer) |
 
 Prima della pubblicazione, il sito è stato rifinito in più passaggi:
