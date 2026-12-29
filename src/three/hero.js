@@ -71,6 +71,25 @@ function wedgeGeometry(r0, r1, angle, depth) {
   return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 });
 }
 
+/**
+ * Groups identical pieces (same geometry and material) into one InstancedMesh:
+ * one draw call instead of one per piece. place(dummy, k) positions the k-th piece.
+ */
+function instanced(geometry, material, count, place, colors) {
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const d = new THREE.Object3D();
+  for (let k = 0; k < count; k++) {
+    d.position.set(0, 0, 0);
+    d.rotation.set(0, 0, 0);
+    d.scale.setScalar(1);
+    place(d, k);
+    d.updateMatrix();
+    mesh.setMatrixAt(k, d.matrix);
+    if (colors) mesh.setColorAt(k, colors(k));
+  }
+  return mesh;
+}
+
 let _tandoori;
 /** Chicken marinated in yogurt and spices, charred at the edges. */
 function tandooriMat() {
@@ -81,6 +100,12 @@ function tandooriMat() {
   ]);
   _tandoori = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bump, bumpScale: 2, roughness: 0.5 });
   return _tandoori;
+}
+
+let _topping;
+/** Shared glossy material for peppers and chillies; the colour comes from each instance. */
+function toppingMat() {
+  return (_topping ||= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
 }
 
 /** Pizza Shahi: tomato, mozzarella, tandoori chicken, peppers and green chilli. */
@@ -105,27 +130,31 @@ function createPizza(R) {
   }
   geo.computeVertexNormals();
   const maps = pizzaMaps();
-  grp.add(new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-    map: maps.map, bumpMap: maps.bump, bumpScale: 2, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4, side: THREE.DoubleSide,
+  // standard material: the clearcoat sheen was not visible at this distance
+  grp.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    map: maps.map, bumpMap: maps.bump, bumpScale: 2, roughness: 0.55, side: THREE.DoubleSide,
   })));
   const top = 0.024 * (R / 0.4);
-  const place = (m, max, y) => {
+  const place = (max, y) => (d) => {
     const r = Math.sqrt(Math.random()) * max * R;
     const a = rand(0, Math.PI * 2);
-    m.position.set(Math.cos(a) * r, top + y, Math.sin(a) * r);
-    m.rotation.y = rand(0, 6);
-    grp.add(m);
+    d.position.set(Math.cos(a) * r, top + y, Math.sin(a) * r);
+    d.rotation.y = rand(0, 6);
   };
-  const chunk = [0, 1].map(() => lumpGeometry(0.08 * R, { amount: 0.35, stretch: [1.3, 0.6, 1] }));
-  for (let k = 0; k < 11; k++) place(new THREE.Mesh(chunk[k % 2], tandooriMat()), 0.7, 0.02 * R);
+  // toppings: one draw call per kind instead of one per piece
+  const chunk = lumpGeometry(0.08 * R, { amount: 0.35, stretch: [1.3, 0.6, 1] });
+  grp.add(instanced(chunk, tandooriMat(), 11, (d, k) => {
+    place(0.7, 0.02 * R)(d);
+    d.scale.set(rand(0.85, 1.15), rand(0.85, 1.1), rand(0.85, 1.15)); // keeps the pieces irregular
+  }));
   const strip = new THREE.TorusGeometry(0.13 * R, 0.016 * R, 5, 14, Math.PI * 0.8);
   strip.rotateX(-Math.PI / 2);
-  const peppers = [0xc22a16, 0xe0a020].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
-  for (let k = 0; k < 10; k++) place(new THREE.Mesh(strip, peppers[k % 2]), 0.7, 0.014 * R);
+  const pepperColors = [new THREE.Color(0xc22a16), new THREE.Color(0xe0a020)];
+  grp.add(instanced(strip, toppingMat(), 10, place(0.7, 0.014 * R), (k) => pepperColors[k % 2]));
   const ring = new THREE.TorusGeometry(0.03 * R, 0.011 * R, 5, 12);
   ring.rotateX(-Math.PI / 2);
-  const green = new THREE.MeshStandardMaterial({ color: 0x3f8a1e, roughness: 0.4 });
-  for (let k = 0; k < 9; k++) place(new THREE.Mesh(ring, green), 0.74, 0.012 * R);
+  const greenColor = new THREE.Color(0x3f8a1e);
+  grp.add(instanced(ring, toppingMat(), 9, place(0.74, 0.012 * R), () => greenColor));
   return grp;
 }
 
@@ -300,6 +329,9 @@ export async function initHero(canvas, container) {
   const renderer = makeRenderer(canvas);
   renderer.shadowMap.enabled = !LOW;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // forno, tavolo e cibi sono fermi (si muove solo la telecamera): l'ombra si calcola una volta sola
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMappingExposure = LOW ? 1.5 : 1.1; // without bloom the scene looks darker
 
   const scene = new THREE.Scene();
@@ -512,9 +544,8 @@ export async function initHero(canvas, container) {
   const addNaan = (parent, opts, x, y, z, ry) => {
     const { geometry, spots } = naanGeometry(opts);
     const maps = naanMaps(spots);
-    const naan = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
-      map: maps.map, bumpMap: maps.bump, bumpScale: 1.5, roughness: 0.72,
-      clearcoat: 0.18, clearcoatRoughness: 0.5, sheen: 0.5, sheenColor: 0xffd9a0, sheenRoughness: 0.6,
+    const naan = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      map: maps.map, bumpMap: maps.bump, bumpScale: 1.5, roughness: 0.68,
     }));
     naan.position.set(x, y, z);
     naan.rotation.set(rand(-0.03, 0.03), ry, rand(-0.03, 0.03));
@@ -555,28 +586,21 @@ export async function initHero(canvas, container) {
   ]);
   const seekhMat = new THREE.MeshStandardMaterial({ map: char.map, bumpMap: char.bump, bumpScale: 2, roughness: 0.55 });
   const tikkaMat = tandooriMat();
-  for (let k = 0; k < 3; k++) {
-    const kebab = new THREE.Mesh(seekhGeometry(0.055, 0.42), seekhMat);
-    kebab.position.set(-0.2 + rand(-0.02, 0.02), 0.075, -0.18 + k * 0.15);
-    kebab.rotation.set(0, rand(0, 6), Math.PI / 2 + rand(-0.04, 0.04), 'ZYX');
-    grill.add(kebab);
-  }
-  for (let k = 0; k < 7; k++) {
-    const m = new THREE.Mesh(lumpGeometry(0.075, { amount: 0.28, stretch: [1.1, 0.8, 1] }), tikkaMat);
+  grill.add(instanced(seekhGeometry(0.055, 0.42), seekhMat, 3, (d, k) => {
+    d.position.set(-0.2 + rand(-0.02, 0.02), 0.075, -0.18 + k * 0.15);
+    d.rotation.set(0, rand(0, 6), Math.PI / 2 + rand(-0.04, 0.04), 'ZYX');
+  }));
+  grill.add(instanced(lumpGeometry(0.075, { amount: 0.28, stretch: [1.1, 0.8, 1] }), tikkaMat, 7, (d, k) => {
     const a = (k / 6) * Math.PI * 2;
     const r = k === 6 ? 0 : 0.13;
-    m.position.set(0.27 + Math.cos(a) * r, k === 6 ? 0.13 : 0.07, Math.sin(a) * r * 1.3);
-    m.rotation.y = rand(0, 6);
-    grill.add(m);
-  }
+    d.position.set(0.27 + Math.cos(a) * r, k === 6 ? 0.13 : 0.07, Math.sin(a) * r * 1.3);
+    d.rotation.set(rand(-0.3, 0.3), rand(0, 6), rand(-0.3, 0.3)); // each piece shows a different side
+  }));
   const onionMat = new THREE.MeshStandardMaterial({ color: 0xdcb4c8, roughness: 0.45 });
-  const onionGeo = new THREE.TorusGeometry(0.055, 0.008, 6, 24);
-  for (let k = 0; k < 5; k++) {
-    const m = new THREE.Mesh(onionGeo, onionMat);
-    m.position.set(rand(-0.3, 0.2), 0.04, 0.27 + rand(-0.03, 0.03));
-    m.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
-    grill.add(m);
-  }
+  grill.add(instanced(new THREE.TorusGeometry(0.055, 0.008, 6, 24), onionMat, 5, (d) => {
+    d.position.set(rand(-0.3, 0.2), 0.04, 0.27 + rand(-0.03, 0.03));
+    d.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
+  }));
   grill.position.set(-1.12, LEDGE, 1.86);
   grill.rotation.y = 0.15;
   grill.traverse((o) => { o.castShadow = o.receiveShadow = true; });
@@ -654,11 +678,14 @@ export async function initHero(canvas, container) {
   scene.add(lota);
 
   // spezie, scintille, fumo
+  const before = new Set(scene.children);
   const spices = createSpiceOrbit(scene, {
-    count: LOW ? 24 : 40, rMin: 2.7, rMax: 3.8, yMin: 1.1, yMax: 4.6, scale: [0.6, 0.95],
+    count: LOW ? 20 : 30, rMin: 2.7, rMax: 3.8, yMin: 1.1, yMax: 4.6, scale: [0.6, 0.95],
   });
+  // le spezie volano in aria: la loro ombra non si vede, ma costerebbe un disegno in più a fotogramma
+  scene.children.filter((o) => !before.has(o)).forEach((o) => o.traverse((m) => (m.castShadow = false)));
   const sparks = createSparks(scene, LOW ? 20 : 45, 1 + HDR * 1.2);
-  const smoke = createSmoke(scene, LOW ? 8 : 14);
+  const smoke = createSmoke(scene, LOW ? 6 : 10);
 
   /* -------------------------------------------------- interazione */
   const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
